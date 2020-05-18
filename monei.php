@@ -11,12 +11,12 @@
  * Plugin Name: WooCommerce MONEI Gateway
  * Plugin URI: https://wordpress.org/plugins/monei/
  * Description: Extends WooCommerce with a MONEI gateway. Best payment gateway rates. The perfect solution to manage your digital payments.
- * Version: 2.0.0
+ * Version: 2.1.0
  * Author: MONEI
  * Author URI: https://www.monei.net/
  * Tested up to: 5.4
  * WC requires at least: 3.0
- * WC tested up to: 4.0
+ * WC tested up to: 4.1
  * Text Domain: monei
  * Domain Path: /languages/
  * Copyright: (C) 2017 MONEI.
@@ -24,7 +24,7 @@
  * License URI: http://www.gnu.org/licenses/gpl-3.0.html
  */
 
-define( 'MONEI_VERSION', '2.0.0' );
+define( 'MONEI_VERSION', '2.1.0' );
 define( 'MONEI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'MONEI_SIGNUP', 'https://dashboard.monei.net/?action=signUp' );
 define( 'MONEI_WEB', 'https://monei.net/' );
@@ -83,7 +83,7 @@ function woocommerce_gateway_monei_init() {
 			$this->log                  = new WC_Logger();
 			$this->supports             = array(
 			'products',
-			//'refunds',
+			'refunds',
 			);
 			$this->init_form_fields();
 			$this->init_settings();
@@ -144,21 +144,21 @@ function woocommerce_gateway_monei_init() {
 				'enabled'        => array(
 					'title'   => __( 'Enable/Disable', 'monei' ),
 					'type'    => 'checkbox',
-					'label'   => __( 'Enable Monei', 'monei' ),
+					'label'   => __( 'Enable MONEI', 'monei' ),
 					'default' => 'no',
 				),
 				'title'          => array(
 					'title'       => __( 'Title', 'monei' ),
 					'type'        => 'text',
 					'description' => __( 'This controls the title which the user sees during checkout.', 'monei' ),
-					'default'     => __( 'Monei', 'monei' ),
+					'default'     => __( 'MONEI', 'monei' ),
 					'desc_tip'    => true,
 				),
 				'description'    => array(
 					'title'       => __( 'Description', 'monei' ),
 					'type'        => 'textarea',
 					'description' => __( 'This controls the description which the user sees during checkout.', 'monei' ),
-					'default'     => __( 'Pay via Monei; you can pay with your credit card.', 'monei' ),
+					'default'     => __( 'Pay via MONEI; you can pay with your credit card.', 'monei' ),
 				),
 				'logo'           => array(
 					'title'       => __( 'Logo', 'monei' ),
@@ -438,7 +438,7 @@ function woocommerce_gateway_monei_init() {
 				header( 'HTTP/1.1 200 OK' );
 				do_action( 'valid_monei_standard_ipn_request', $_POST );
 			} else {
-				wp_die( 'Monei Notification Request Failure' );
+				wp_die( 'MONEI Notification Request Failure' );
 			}
 		}
 		/**
@@ -464,6 +464,7 @@ function woocommerce_gateway_monei_init() {
 			$transaction_type = sanitize_text_field( $_POST['transaction_type'] ); //sale, authorization, capture, refund and void
 			$order2           = substr( $order_id, 3 ); // cojo los 9 digitos del final.
 			$order            = $this->get_monei_order( (int) $order2 );
+			
 			if ( 'yes' === $this->debug ) {
 				$this->log->add( 'monei', '$account_id: ' . $account_id );
 				$this->log->add( 'monei', '$amount: ' . $amount );
@@ -476,16 +477,6 @@ function woocommerce_gateway_monei_init() {
 				$this->log->add( 'monei', '$timestamp: ' . $timestamp );
 				$this->log->add( 'monei', '$message: ' . $message );
 				$this->log->add( 'monei', '$transaction_type: ' . $transaction_type );
-			}
-			
-			if ( 'refund' === $transaction_type ) {
-				if ( 'yes' === $this->debug ) {
-					$this->log->add( 'monei', ' ' );
-					$this->log->add( 'monei', 'This is a Refund' );
-					$this->log->add( 'monei', '$result : ' . $result );
-					$this->log->add( 'monei', '$message : ' . $message );
-				}
-				set_transient( $order->get_id() . '_monei_refund', 'yes' );
 			}
 
 			if ( 'Transaction Approved' === $message ) {
@@ -581,16 +572,29 @@ function woocommerce_gateway_monei_init() {
 			$test               = $this->test_mode();
 			$transaction_type   = 'refund';
 			$shop_name          = $this->commercename;
-			$password           = $this->secret;
+			$password           = $this->password;
 			$country            = new WC_Countries();
 			$shop_country       = $country->get_base_country();
-			$url_callback       = $this->notify_url;
 			$monei_adr          = $this->refund_url;
 			
-			$message = 'account_id' . $account_id . 'amount' . $amount . 'currency' . $currency_codes . 'order_id' . $order2 . 'shop_name' . $shop_name . 'test' . $test . 'transaction_type' . $transaction_type . 'url_callback' . $url_callback;
+			$message = 'account_id' . $account_id .
+			'amount' . $amount .
+			'currency' . $currency_codes .
+			'monei_order_id' . $monei_order_number .
+			'order_id' . $order2 .
+			'shop_name' . $shop_name .
+			'test' . $test .
+			'transaction_type' . $transaction_type;
 			
 			$sign = hash_hmac('sha256', $message, $password );
 			
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', ' ' );
+				$this->log->add( 'monei', '$message ' . $message );
+				$this->log->add( 'monei', '$password ' . $password );
+				$this->log->add( 'monei', '$sign: ' . $sign );
+				$this->log->add( 'monei', __( 'Order Number MONEI : ', 'monei' ) . $monei_order_number );
+			}
 			
 			if ( 'yes' === $this->debug ) {
 				$this->log->add( 'monei', ' ' );
@@ -626,8 +630,7 @@ function woocommerce_gateway_monei_init() {
 				$this->log->add( 'monei', __( 'signature : ', 'monei' ) . $sign );
 				$this->log->add( 'monei', __( 'test : ', 'monei' ) . $test );
 				$this->log->add( 'monei', __( 'transaction_type : refund', 'monei' ) );
-				$this->log->add( 'monei', __( 'url_callback : ', 'monei' ) . $url_callback );
-				$this->log->add( 'monei', __( 'ask_for_refund Asking por order #: ', 'monei' ) . $order_id );
+				$this->log->add( 'monei', __( 'ask_for_refund Asking for order #: ', 'monei' ) . $order_id );
 				$this->log->add( 'monei', ' ' );
 			}
 			
@@ -635,74 +638,52 @@ function woocommerce_gateway_monei_init() {
 				'account_id'       => $account_id,
 				'amount'           => $amount,
 				'currency'         => $currency_codes,
-				'order_id'         => $order2,
 				'monei_order_id'   => $monei_order_number,
+				'order_id'         => $order2,
+				'shop_name'        => $shop_name,
 				'signature'        => $sign,
 				'test'             => $test,
 				'transaction_type' => 'refund',
-				'url_callback'     => $url_callback,
-				);
-
-			$body_json = wp_json_encode( $body );
-			
-			if ( 'yes' === $this->debug ) {
-				$log_entry = json_encode( $body );
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', '$body: ' . $body_json );
-				$this->log->add( 'monei', ' ' );
-			}
+			);
+				
+			$data_string = json_encode( $body );
  
 			$options = array(
-				'headers'     => array(
+				'headers' => array(
 					'Content-Type' => 'application/json',
 					),
-				'method'      => 'POST',
-				'timeout'     => 60,
-				'redirection' => 5,
-				'blocking'    => true,
-				'httpversion' => '1.0',
-				'sslverify'   => false,
-				'body'        => $body_json,
-				'data_format' => 'body',
-			);
+				'body' => $data_string,
+				);
 			
-			if ( 'yes' === $this->debug ) {
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', '$options: ', $options );
-				$this->log->add( 'monei', ' ' );
-			}
- 
-			$post_arg = wp_remote_post( $monei_adr, $options );
+			$response      = wp_remote_post( $monei_adr, $options );
+			$response_code = wp_remote_retrieve_response_code( $response );
+			$response_body = wp_remote_retrieve_body( $response );
 
-			if ( is_wp_error( $post_arg ) ) {
+			if ( is_wp_error( $response ) ) {
+				$error_string = $response->get_error_message();
 				if ( 'yes' === $this->debug ) {
 					$this->log->add( 'monei', ' ' );
 					$this->log->add( 'monei', __( 'There is an error', 'monei' ) );
 					$this->log->add( 'monei', '*********************************' );
 					$this->log->add( 'monei', ' ' );
-					$this->log->add( 'monei', __( 'The error is : ', 'monei' ) . $post_arg );
+					$this->log->add( 'monei', __( 'The error is : ', 'monei' ) . $error_string );
 				}
-				return $post_arg;
+				return $error_string;
 			}
-			return true;
-		}
-		
-		function check_monei_refund( $order_id ) {
-			// check postmeta
-			$order        = $this->get_monei_order( $order_id );
-			$order_refund = get_transient( $order->get_id() . '_monei_refund' );
+			
+			$result = json_decode( $response_body );
+			$end    = $result->result;
+
 			if ( 'yes' === $this->debug ) {
 				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', __( 'Checking and waiting ping from MONEI', 'monei' ) );
-				$this->log->add( 'monei', '*****************************************' );
+				$this->log->add( 'monei', '$result: ' . $end );
 				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', __( 'Check order status #: ', 'monei' ) . $order->get_id() );
-				$this->log->add( 'monei', __( 'Check order status with get_transient: ', 'monei' ) . $order_refund );
 			}
-			if ( 'yes' === $order_refund ) {
+			
+			if ( 'completed' === $end ) {
 				return true;
 			} else {
-				return false;
+				return $end;
 			}
 		}
 		
@@ -728,54 +709,39 @@ function woocommerce_gateway_monei_init() {
 					$this->log->add( 'monei', '       Once upon a time       ' );
 					$this->log->add( 'monei', '/****************************/' );
 					$this->log->add( 'monei', ' ' );
-					$this->log->add( 'monei', __( 'check_monei_refund Asking por order #: ', 'monei' ) . $order_id );
+					$this->log->add( 'monei', __( 'check_monei_refund Asking for order #: ', 'monei' ) . $order_id );
 				}
 	
 				$refund_asked = $this->ask_for_refund( $order_id, $monei_order_number, $order_total_sign );
-	
-				if ( is_wp_error( $refund_asked ) ) {
-					if ( 'yes' === $this->debug ) {
-						$this->log->add( 'redsys', __( 'Refund Failed: ', 'monei' ) . $refund_asked->get_error_message() );
-					}
-					return new WP_Error( 'error', $refund_asked->get_error_message() );
-				}
-				$x = 0;
-				do {
-					sleep( 5 );
-					$result = $this->check_monei_refund( $order_id );
-					$x++;
-				} while ( $x <= 20 && false === $result );
-				if ( 'yes' === $this->debug && $result ) {
-					$this->log->add( 'monei', __( 'check_redsys_refund = true ', 'monei' ) . $result );
-					$this->log->add( 'monei', ' ' );
-					$this->log->add( 'monei', '/********************************/' );
-					$this->log->add( 'monei', '  Refund complete by MONEI   ' );
-					$this->log->add( 'monei', '/********************************/' );
-					$this->log->add( 'monei', ' ' );
-					$this->log->add( 'monei', '/******************************************/' );
-					$this->log->add( 'monei', '  The final has come, this story has ended  ' );
-					$this->log->add( 'monei', '/******************************************/' );
-					$this->log->add( 'monei', ' ' );
-				}
-				if ( 'yes' === $this->debug && ! $result ) {
-					$this->log->add( 'monei', __( 'check_monei_refund = false ', 'monei' ) . $result );
-				}
-				if ( $result ) {
-					delete_transient( $order->get_id() . '_monei_refund' );
-					return true;
-				} else {
+				
+				if ( $refund_asked ) {
 					if ( 'yes' === $this->debug && $result ) {
+						$this->log->add( 'monei', __( 'check_monei_refund = true ', 'monei' ) );
 						$this->log->add( 'monei', ' ' );
-						$this->log->add( 'monei', '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!' );
-						$this->log->add( 'monei', __( '!!!!Refund Failed, please try again!!!!', 'monei' ) );
-						$this->log->add( 'monei', '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!' );
+						$this->log->add( 'monei', '/********************************/' );
+						$this->log->add( 'monei', '  Refund complete by MONEI   ' );
+						$this->log->add( 'monei', '/********************************/' );
 						$this->log->add( 'monei', ' ' );
 						$this->log->add( 'monei', '/******************************************/' );
 						$this->log->add( 'monei', '  The final has come, this story has ended  ' );
 						$this->log->add( 'monei', '/******************************************/' );
 						$this->log->add( 'monei', ' ' );
 					}
-					return false;
+					return true;
+				} else {
+					if ( is_wp_error( $refund_asked ) ) {
+						if ( 'yes' === $this->debug ) {
+							$this->log->add( 'redsys', __( 'Refund Failed: ', 'monei' ) . $refund_asked->get_error_message() );
+						}
+						return new WP_Error( 'error', $refund_asked->get_error_message() );
+					}
+				}
+	
+				if ( is_wp_error( $refund_asked ) ) {
+					if ( 'yes' === $this->debug ) {
+						$this->log->add( 'redsys', __( 'Refund Failed: ', 'monei' ) . $refund_asked->get_error_message() );
+					}
+					return new WP_Error( 'error', $refund_asked->get_error_message() );
 				}
 			} else {
 				if ( 'yes' === $this->debug && $result ) {
