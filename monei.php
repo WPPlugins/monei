@@ -11,7 +11,7 @@
  * Plugin Name: WooCommerce MONEI Gateway
  * Plugin URI: https://wordpress.org/plugins/monei/
  * Description: Extends WooCommerce with a MONEI gateway. Best payment gateway rates. The perfect solution to manage your digital payments.
- * Version: 3.0.0
+ * Version: 3.1.0
  * Author: MONEI
  * Author URI: https://www.monei.net/
  * Tested up to: 5.4
@@ -24,7 +24,7 @@
  * License URI: http://www.gnu.org/licenses/gpl-3.0.html
  */
 
-define( 'MONEI_VERSION', '3.0.0' );
+define( 'MONEI_VERSION', '3.1.0' );
 define( 'MONEI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'MONEI_SIGNUP', 'https://dashboard.monei.net/?action=signUp' );
 define( 'MONEI_WEB', 'https://monei.net/' );
@@ -77,12 +77,19 @@ function woocommerce_gateway_monei_init() {
 			$this->logo                 = $this->get_option( 'logo' );
 			$this->orderdo              = $this->get_option( 'orderdo' );
 			$this->accountid            = $this->get_option( 'accountid' );
+			$this->apikey               = $this->get_option( 'apikey' );
 			$this->commercename         = $this->get_option( 'commercename' );
 			$this->secret               = $this->get_option( 'secret' );
 			$this->password             = $this->get_option( 'password' );
 			$this->redorcc              = $this->get_option( 'redorcc' );
 			$this->debug                = $this->get_option( 'debug' );
 			$this->log                  = new WC_Logger();
+			
+			// Temporalmente forzamos que sea redireccion.
+			
+			$this->redorcc = 'redirection';
+			
+			
 			if ( 'onsite' === $this->redorcc ) {
 				$this->supports = array(
 					'products',
@@ -188,6 +195,11 @@ function woocommerce_gateway_monei_init() {
 					'description' => __( 'Account ID', 'monei' ),
 					'desc_tip'    => true,
 				),
+				'apikey'       => array(
+    				'title'       => __( 'API Key', 'monei' ),
+    				'type'        => 'text',
+    				'description' => __( 'API Key', 'monei' ),
+    			),
 				'password'   => array(
 					'title'       => __( 'Password', 'monei' ),
 					'type'        => 'text',
@@ -239,6 +251,12 @@ function woocommerce_gateway_monei_init() {
 			}
 			return $test;
 		}
+		
+		function amount_format( $total ) {
+    		$order_total_sign = number_format( $total, 2, '', '' );
+    		return $order_total_sign;
+    	}
+	
 		function get_monei_args( $order ) {
 			global $woocommerce;
 
@@ -520,10 +538,69 @@ function woocommerce_gateway_monei_init() {
 					}
 				}
 			} else {
-				return array(
-					'result'   => 'success',
-					'redirect' => $order->get_checkout_payment_url( true ),
-				);
+				$transaction_type = 'sale';
+    			$currency         = get_woocommerce_currency();
+    			$order_id         = $order->get_id();
+    			$currency         = get_woocommerce_currency();
+    			$account_id       = $this->accountid;
+    			$transaction_id   = str_pad( $order_id, 12, '0', STR_PAD_LEFT );
+    			$transaction_id1  = wp_rand( 1, 999 ); // lets to create a random number.
+    			$transaction_id2  = substr_replace( $transaction_id, $transaction_id1, 0, -9 ); // new order number.
+    			$shop_name        = $this->commercename;
+    			$test             = $this->test_mode();
+    			$url_callback     = $this->notify_url;
+    			$url_cancel       = html_entity_decode( $order->get_cancel_order_url() );
+    			$url_complete     = utf8_encode( add_query_arg( 'utm_nooverride', '1', $this->get_return_url( $order ) ) );
+    			$userip           = WC_Geolocation::get_ip_address();
+    			$useragent        = wc_get_user_agent();
+    			$monei_adr        = $this->charge_url;
+    			$amount           = $this->amount_format( $order->get_total() );
+    			$apikey           = $this->apikey;
+    
+    			$body = array(
+    				'amount'      => $amount,
+    				'currency'    => $currency,
+    				'orderId'     => $transaction_id2,
+    				'description' => 'Descripcion del pedido',
+    				'customer'    => array(
+    					'email'   => 'j.conti@joseconti.com',
+    				),
+    				'callbackUrl' => $url_callback,
+    				'completeUrl' => $url_complete,
+    				'cancelUrl'   => $url_cancel,
+    			);
+    
+    			$data_string = json_encode( $body );
+    			$options     = array(
+    				'headers' => array(
+    					'Content-Type'  => 'application/json',
+    					'Authorization' => $apikey,
+    					),
+    				'body'    => $data_string,
+    				);
+    			if ( 'yes' === $this->debug ) {
+    				$this->log->add( 'monei', print_r( $options, true ) );
+    			}
+    			$monei_adr     = 'https://api.monei.net/v1/payments';
+    			$response      = wp_remote_post( $monei_adr, $options );
+    			$response_code = wp_remote_retrieve_response_code( $response );
+    			$response_body = wp_remote_retrieve_body( $response );
+    			$result        = json_decode( $response_body );
+    			$urlchallenge  = $result->redirect_url;
+    			$refultmonei   = $result->result;
+    
+    			if ( 'yes' === $this->debug ) {
+    				$this->log->add( 'monei', '/*************************/');
+    				$this->log->add( 'monei', '     Get URL To redirect     ');
+    				$this->log->add( 'monei', '/*************************/');
+    				$this->log->add( 'monei', '$response_body: ' . $response_body );
+    				$this->log->add( 'monei', 'URL: ' . $result->nextAction->redirectUrl );
+    			}
+    
+    			return array(
+    				'result'   => 'success',
+    				'redirect' => $result->nextAction->redirectUrl,
+    			);
 			}
 		}
 		/**
@@ -536,78 +613,7 @@ function woocommerce_gateway_monei_init() {
 			echo '<p>' . esc_html__( 'Thank you for your order, please click the button below to pay with Credit Card via MONEI.', 'monei' ) . '</p>';
 			echo $this->generate_monei_form( $order );
 		}
-		/**
-		 * Check monei IPN validity
-		 **/
-		function check_ipn_request_is_valid() {
-			
-			if ( 'yes' === $this->debug ) {
-				$this->log->add( 'monei', 'checking notification' );
-			}
-			
-			if ( isset( $_POST['signature'] ) ) {
-				$signature = $_POST['signature'];
-				$posted    = array();
-				foreach ( $_POST as $key => $value ) {
-					if ( 'signature' !== $key ) {
-						$posted[$key] = $value;
-					}
-					continue;
-				}
-				ksort( $posted );
-				
-				foreach ( $posted as $key => $value ) {
-						$content .= $key . $value;
-				}
-				$password = $this->password;
-				
-				if ( ! empty( $content ) &&  ! empty( $password ) && ! empty( $signature ) ) {
-					$sign = hash_hmac('sha256', $content, $password );
-					if ( 'yes' === $this->debug ) {
-						$this->log->add( 'monei', 'data: ' .  $content );
-						$this->log->add( 'monei', 'signature form MONEI: ' .  $signature );
-						$this->log->add( 'monei', 'signature at Plugin: ' .  $sign );
-					}
-					if ( $sign !== $signature ) {
-						if ( 'yes' === $this->debug ) {
-							$this->log->add( 'monei', 'Received INVALID notification from MONEI' );
-						}
-						return false;
-					} else {
-						if ( 'yes' === $this->debug ) {
-							$this->log->add( 'monei', 'Correct signature' );
-						}
-						$amountmonei = $_POST['amount'];
-						$order_id    = $_POST['order_id'];
-						$order2      = substr( $order_id, 3 ); //cojo los 9 digitos del final
-						$order       = new WC_Order( $order2 );
-						$amountwoo   = $order->get_total();
-						
-						if ( $amountmonei === $amountwoo ) {
-							if ( 'yes' === $this->debug ) {
-								$this->log->add( 'monei', 'The amount match' );
-							}
-							return true;
-						} else {
-							if ( 'yes' === $this->debug ) {
-								$this->log->add( 'monei', 'The amount does not match' );
-							}
-							return false;
-						}
-					}
-				} else {
-					if ( 'yes' === $this->debug ) {
-						$this->log->add( 'monei', 'Received INVALID notification from MONEI' );
-					}
-					return false;
-				}
-			} else {
-				if ( 'yes' === $this->debug ) {
-					$this->log->add( 'monei', 'Received INVALID notification from MONEI' );
-				}
-				return false;
-			}
-		}
+
 		/**
 		 * Check for Monei HTTP Notification
 		 *
@@ -623,11 +629,17 @@ function woocommerce_gateway_monei_init() {
 				$this->log->add( 'monei', ' ' );
 			}
 			@ob_clean();
-			$_POST = stripslashes_deep( $_POST );
+			$json   = file_get_contents( 'php://input' );
+    		$data   = json_decode( $json );
+    		$result = $data->status;
+    		if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', $json );
+				$this->log->add( 'monei', '$result: ' . $result  );
+			}
 			
-			if ( $this->check_ipn_request_is_valid() ) {
+			if ( 'SUCCEEDED' === $result ) {
 				header( 'HTTP/1.1 200 OK' );
-				do_action( 'valid_monei_standard_ipn_request', $_POST );
+				do_action( 'valid_monei_standard_ipn_request', $data );
 			} else {
 				wp_die( 'MONEI Notification Request Failure' );
 			}
@@ -639,42 +651,29 @@ function woocommerce_gateway_monei_init() {
 		 * @param array $posted
 		 * @return void
 		 */
-		function successful_request( $posted ) {
+		function successful_request( $data ) {
 			global $woocommerce;
-			
-			$account_id       = sanitize_text_field( $_POST['account_id'] );
-			$amount           = sanitize_text_field( $_POST['amount'] );
-			$currency         = sanitize_text_field( $_POST['currency'] );
-			$monei_order_id   = sanitize_text_field( $_POST['monei_order_id'] );
-			$order_id         = sanitize_text_field( $_POST['order_id'] );
-			$result           = sanitize_text_field( $_POST['result'] ); // completed, failed and pending
-			$signature        = sanitize_text_field( $_POST['signature'] );
-			$test             = sanitize_text_field( $_POST['test'] );
-			$timestamp        = sanitize_text_field( $_POST['timestamp'] );
-			$message          = sanitize_text_field( $_POST['message'] );
-			$transaction_type = sanitize_text_field( $_POST['transaction_type'] ); //sale, authorization, capture, refund and void
+
+			$monei_order_id   = sanitize_text_field( $data->id );
+			$order_id         = sanitize_text_field( $data->orderId );
+			$message          = sanitize_text_field( $data->message );
 			$order2           = substr( $order_id, 3 ); // cojo los 9 digitos del final.
 			$order            = $this->get_monei_order( (int) $order2 );
+			$status           = sanitize_text_field( $data->status );
+			$amount           = floatval($data->amount)/100;
 			
 			if ( 'yes' === $this->debug ) {
-				$this->log->add( 'monei', '$account_id: ' . $account_id );
-				$this->log->add( 'monei', '$amount: ' . $amount );
-				$this->log->add( 'monei', '$currency: ' . $currency );
 				$this->log->add( 'monei', '$monei_order_id: ' . $monei_order_id );
 				$this->log->add( 'monei', '$order_id: ' . $order_id );
-				$this->log->add( 'monei', '$result: ' . $result );
-				$this->log->add( 'monei', '$signature: ' . $signature );
-				$this->log->add( 'monei', '$test: ' . $test );
-				$this->log->add( 'monei', '$timestamp: ' . $timestamp );
+				$this->log->add( 'monei', '$status: ' . $status );
 				$this->log->add( 'monei', '$message: ' . $message );
-				$this->log->add( 'monei', '$transaction_type: ' . $transaction_type );
 			}
 
-			if ( 'Transaction Approved' === $message ) {
+			if ( 'SUCCEEDED' === $status ) {
 				// authorized.
 				$order2    = substr( $order_id, 3 ); //cojo los 9 digitos del final
 				$order     = new WC_Order( $order2 );
-				$amountwoo = $order->get_total();
+				$amountwoo = floatval($order->get_total());
 
 				if ( $amountwoo !== $amount ) {
 					// amount does not match.
@@ -686,7 +685,7 @@ function woocommerce_gateway_monei_init() {
 					$order->update_status( 'on-hold', sprintf( __( 'Validation error: Order vs. Notification amounts do not match (order: %1$s - received: %2&s).', 'monei' ), $amountwoo, $amount ) );
 					exit;
 				}
-
+                /*
 				$parts = explode( 'T', $timestamp );
 				$part2 = explode( '.', $parts[1] );
 				$date  = $parts[0];
@@ -697,11 +696,12 @@ function woocommerce_gateway_monei_init() {
 					$this->log->add( 'monei', 'Date: ' . $date );
 					$this->log->add( 'monei', 'Hour: ' . $hour );
 				}
+				*/
 				
 				if ( ! empty( $monei_order_id ) ) {
 					update_post_meta( $order->get_id(), '_payment_order_number_monei', $monei_order_id );
 				}
-				
+				/*
 				if ( ! empty( $date ) ) {
 					update_post_meta( $order->get_id(), '_payment_date_monei', $date );
 				}
@@ -709,7 +709,7 @@ function woocommerce_gateway_monei_init() {
 				if ( ! empty( $hour ) ) {
 					update_post_meta( $order->get_id(), '_payment_hour_monei', $hour );
 				}
-				
+				*/
 				if ( ! empty( $order_id ) ) {
 					update_post_meta( $order->get_id(), '_payment_wc_order_id_monei', $order_id );
 				}
