@@ -5,18 +5,18 @@
  *
  * @package WooCommerce MONEI Gateway
  * @author José Conti
- * @copyright 2020-2020 MONEI Conti
+ * @copyright 2020-2020 MONEI
  * @license GPL-3.0+
  *
  * Plugin Name: WooCommerce MONEI Gateway
  * Plugin URI: https://wordpress.org/plugins/monei/
  * Description: Extends WooCommerce with a MONEI gateway. Best payment gateway rates. The perfect solution to manage your digital payments.
- * Version: 3.1.0
+ * Version: 3.1.1
  * Author: MONEI
  * Author URI: https://www.monei.net/
- * Tested up to: 5.4
+ * Tested up to: 5.5
  * WC requires at least: 3.0
- * WC tested up to: 4.2
+ * WC tested up to: 4.7
  * Text Domain: monei
  * Domain Path: /languages/
  * Copyright: (C) 2017 MONEI.
@@ -24,7 +24,7 @@
  * License URI: http://www.gnu.org/licenses/gpl-3.0.html
  */
 
-define( 'MONEI_VERSION', '3.1.0' );
+define( 'MONEI_VERSION', '3.1.1' );
 define( 'MONEI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'MONEI_SIGNUP', 'https://dashboard.monei.net/?action=signUp' );
 define( 'MONEI_WEB', 'https://monei.net/' );
@@ -541,6 +541,7 @@ function woocommerce_gateway_monei_init() {
 				$transaction_type = 'sale';
     			$currency         = get_woocommerce_currency();
     			$order_id         = $order->get_id();
+    			$customer_emial   = $order->billing_email;
     			$currency         = get_woocommerce_currency();
     			$account_id       = $this->accountid;
     			$transaction_id   = str_pad( $order_id, 12, '0', STR_PAD_LEFT );
@@ -561,9 +562,9 @@ function woocommerce_gateway_monei_init() {
     				'amount'      => $amount,
     				'currency'    => $currency,
     				'orderId'     => $transaction_id2,
-    				'description' => 'Descripcion del pedido',
+    				'description' => 'Order' . $order_id,
     				'customer'    => array(
-    					'email'   => 'j.conti@joseconti.com',
+    					'email'   => $customer_emial,
     				),
     				'callbackUrl' => $url_callback,
     				'completeUrl' => $url_complete,
