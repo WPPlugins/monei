@@ -5,16 +5,16 @@
  *
  * @package WooCommerce MONEI Gateway
  * @author José Conti
- * @copyright 2020-2020 MONEI
+ * @copyright 2020-2020 MONEI Conti
  * @license GPL-3.0+
  *
  * Plugin Name: WooCommerce MONEI Gateway
  * Plugin URI: https://wordpress.org/plugins/monei/
  * Description: Extends WooCommerce with a MONEI gateway. Best payment gateway rates. The perfect solution to manage your digital payments.
- * Version: 3.1.1
+ * Version: 4.0.0
  * Author: MONEI
  * Author URI: https://www.monei.net/
- * Tested up to: 5.5
+ * Tested up to: 5.6
  * WC requires at least: 3.0
  * WC tested up to: 4.7
  * Text Domain: monei
@@ -24,7 +24,7 @@
  * License URI: http://www.gnu.org/licenses/gpl-3.0.html
  */
 
-define( 'MONEI_VERSION', '3.1.1' );
+define( 'MONEI_VERSION', '4.0.0' );
 define( 'MONEI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'MONEI_SIGNUP', 'https://dashboard.monei.net/?action=signUp' );
 define( 'MONEI_WEB', 'https://monei.net/' );
@@ -32,6 +32,8 @@ define( 'MONEI_REVIEW', 'https://wordpress.org/support/plugin/monei/reviews/?rat
 define( 'MONEI_SUPPORT', 'https://support.monei.net/' );
 
 add_action( 'plugins_loaded', 'woocommerce_gateway_monei_init', 0 );
+
+require_once 'includes/vendor/autoload.php';
 
 
 function woocommerce_gateway_monei_init() {
@@ -81,27 +83,14 @@ function woocommerce_gateway_monei_init() {
 			$this->commercename         = $this->get_option( 'commercename' );
 			$this->secret               = $this->get_option( 'secret' );
 			$this->password             = $this->get_option( 'password' );
-			$this->redorcc              = $this->get_option( 'redorcc' );
+			$this->tokenization         = $this->get_option( 'tokenization' );
 			$this->debug                = $this->get_option( 'debug' );
-			$this->log                  = new WC_Logger();
-			
-			// Temporalmente forzamos que sea redireccion.
-			
-			$this->redorcc = 'redirection';
-			
-			
-			if ( 'onsite' === $this->redorcc ) {
-				$this->supports = array(
-					'products',
-					'refunds',
-					'default_credit_card_form',
-				);
-			} else {
-				$this->supports = array(
-					'products',
-					'refunds',
-				);
-			}
+			$this->log                  = new WC_Logger();			
+			$this->supports             = array(
+				'products',
+				'tokenization',
+				'refunds',
+			);
 			$this->init_form_fields();
 			$this->init_settings();
 			// Actions.
@@ -206,15 +195,11 @@ function woocommerce_gateway_monei_init() {
 					'description' => __( 'MONEI Password', 'monei' ),
 					'desc_tip'    => true,
 				),
-				'redorcc'     => array(
-					'title'       => __( 'Select Type', 'monei' ),
-					'type'        => 'select',
-					'description' => __( 'Select the type of payment you want your customers do.', 'monei' ),
-					'default'     => 'offsite',
-					'options'     => array(
-						'redirection' => __( 'Payment Off-site (redirection to MONEI)', 'monei' ),
-						'onsite'  => __( 'Payment On-site (Credit Card in Checkout)', 'monei' ),
-					),
+				'tokenization'        => array(
+					'title'   => __( 'Enable/Disable', 'monei' ),
+					'type'    => 'checkbox',
+					'label'   => __( 'Enable Tokenization', 'monei' ),
+					'default' => 'no',
 				),
 				'orderdo'     => array(
 					'title'       => __( 'What to do after payment?', 'monei' ),
@@ -272,7 +257,6 @@ function woocommerce_gateway_monei_init() {
 
 			} else {
 
-			
 				$currency           = get_woocommerce_currency();
 				$account_id         = $this->accountid;
 				$transaction_id     = str_pad( $order_id, 12, '0', STR_PAD_LEFT );
@@ -310,7 +294,6 @@ function woocommerce_gateway_monei_init() {
 					$this->log->add( 'monei', 'concatenated: ' . $message );
 					$this->log->add( 'monei', 'sign: ' . $sign );
 				}
-	
 				$monei_args = array(
 					'account_id'       => $account_id,
 					'amount'           => $amount,
@@ -325,7 +308,6 @@ function woocommerce_gateway_monei_init() {
 					'signature'        => $sign,
 				);
 			}
-			
 			$monei_args = apply_filters( 'woocommerce_monei_args', $monei_args );
 			return $monei_args;
 		}
@@ -378,108 +360,30 @@ function woocommerce_gateway_monei_init() {
 				<input type="submit" class="button-alt" id="submit_monei_payment_form" value="' . __( 'Pay with Credit Card via MONEI', 'monei' ) . '" /> <a class="button cancel" href="' . esc_url( $order->get_cancel_order_url() ) . '">' . __( 'Cancel order &amp; restore cart', 'monei' ) . '</a>
 			</form>';
 		}
-		
-		function monei_send_cc( $order, $card_num, $card_code, $exp_date ) {
-			
-			$card_num         = str_replace( array(' ', '-' ), '', $_POST['monei-card-number'] );
-			$card_code        = ( isset( $_POST['monei-card-cvc'] ) ) ? $_POST['monei-card-cvc'] : '';
-			$exp_date         = str_replace( array( '/', ' '), '', $_POST['monei-card-expiry'] );
-			$order_id         = $order->get_id();
-			$currency         = get_woocommerce_currency();
-			$account_id       = $this->accountid;
-			$transaction_id   = str_pad( $order_id, 12, '0', STR_PAD_LEFT );
-			$transaction_id1  = wp_rand( 1, 999 ); // lets to create a random number.
-			$transaction_id2  = substr_replace( $transaction_id, $transaction_id1, 0, -9 ); // new order number.
-			$amount           = $order->get_total();
-			$country          = new WC_Countries();
-			$shop_country     = $country->get_base_country();
-			$shop_name        = $this->commercename;
-			$url_callback     = $this->notify_url;
-			$url_cancel       = html_entity_decode( $order->get_cancel_order_url() );
-			$url_complete     = utf8_encode( add_query_arg( 'utm_nooverride', '1', $this->get_return_url( $order ) ) );
-			$transaction_type = 'sale';
-			$password         = $this->password;
-			$test             = $this->test_mode();
-			$monei_url        = $this->charge_url;
-			$month            = substr( $exp_date, 0, 2);
-			$year             = substr($exp_date, 2, 2);
-			$monei_adr        = $this->charge_url;
-			$userip           = WC_Geolocation::get_ip_address();
-			$useragent        = wc_get_user_agent();
-			
-			$message = 'account_id' . $account_id . 'amount' . $amount . 'currency' . $currency . 'order_id' . $transaction_id2 . 'payment_card_cvc' . $card_code .  'payment_card_exp_month' . $month . 'payment_card_exp_year' . $year . 'payment_card_number' . $card_num . 'shop_name' . $shop_name . 'test' . $test . 'transaction_type' . $transaction_type . 'url_callback' . $url_callback . 'url_cancel' . $url_cancel . 'url_complete' . $url_complete;
-			
-			$sign = hash_hmac('sha256', $message, $password );
-			
-			if ( 'yes' === $this->debug ) {
-				$this->log->add( 'monei', 'account_id: ' . $account_id );
-				$this->log->add( 'monei', 'amount: ' . $amount );
-				$this->log->add( 'monei', 'currency: ' . $currency );
-				$this->log->add( 'monei', 'order_id: ' . $transaction_id2 );
-				$this->log->add( 'monei', 'shop_name: ' . $shop_name );
-				$this->log->add( 'monei', 'test: ' . $test );
-				$this->log->add( 'monei', 'url_callback: ' . $url_callback );
-				$this->log->add( 'monei', 'url_cancel: ' . $url_cancel );
-				$this->log->add( 'monei', 'url_complete: ' . $url_complete );
-				$this->log->add( 'monei', 'Password: ' . $password );
-				$this->log->add( 'monei', 'Shop country: ' . $shop_country );
-				$this->log->add( 'monei', 'concatenated: ' . $message );
-				$this->log->add( 'monei', 'sign: ' . $sign );
-				$this->log->add( 'monei', '$message: ' . $message );
-			}
 
-			$body = array(
-				'charge' => array(
-					'account_id'             => $account_id,
-					'amount'                 => $amount,
-					'currency'               => $currency,
-					'order_id'               => $transaction_id2,
-					'payment_card_cvc'       => $card_code,
-					'payment_card_exp_month' => $month,
-					'payment_card_exp_year'  => $year,
-					'payment_card_number'    => $card_num,
-					'shop_name'              => $shop_name,
-					'signature'              => $sign,
-					'test'                   => $test,
-					'transaction_type'       => $transaction_type,
-					'url_callback'           => $url_callback,
-					'url_cancel'             => $url_cancel,
-					'url_complete'           => $url_complete,
-				),
-				'context' => array(
-					'ip'        => $userip,
-					'userAgent' => $useragent,
-				),
-			);
-			
-			$data_string = json_encode( $body );
- 
-			$options = array(
-				'headers' => array(
-					'Content-Type' => 'application/json',
-					),
-				'body' => $data_string,
-				);
-			
-			$response      = wp_remote_post( $monei_adr, $options );
-			$response_code = wp_remote_retrieve_response_code( $response );
-			$response_body = wp_remote_retrieve_body( $response );
-
-			$result       = json_decode( $response_body );
-			$urlchallenge = $result->redirect_url;
-
-			if ( 'yes' === $this->debug ) {
-				$this->log->add( 'monei', '$response_body: ' . $response_body );
-				$this->log->add( 'monei', '$urlchallenge: ' . $urlchallenge );
+		function get_monei_users_token() {
+			$customer_token = null;
+			if ( is_user_logged_in() ) {
+				$tokens = WC_Payment_Tokens::get_customer_tokens( get_current_user_id(), 'monei' );
+				foreach ( $tokens as $token ) {
+					if ( $token->get_gateway_id() === 'monei' ) {
+						$customer_token = $token->get_token();
+					}
+				}
 			}
-			if ( ! $urlchallenge ) {
-				return 'yes';
-			} else {
-				set_transient( 'monei_url_challenge_' . sanitize_title( $order_id ), $urlchallenge, 600 );
-				return 'challenge';
-			}
+			return $customer_token;
 		}
 		
+		function get_users_token_bulk( $user_id ) {
+			$customer_token = null;
+			$tokens = WC_Payment_Tokens::get_customer_tokens( $user_id, 'monei' );
+			foreach ( $tokens as $token ) {
+				if ( $token->get_gateway_id() === 'monei' ) {
+					$customer_token = $token->get_token();
+				}
+			}
+			return $customer_token;
+		}
 		/**
 		 * Process the payment and return the result
 		 *
@@ -488,139 +392,160 @@ function woocommerce_gateway_monei_init() {
 		 * @return array
 		 */
 		function process_payment( $order_id ) {
-			$order = new WC_Order( $order_id );
+
+			$order            = new WC_Order( $order_id );
+			$transaction_type = 'sale';
+			$currency         = get_woocommerce_currency();
+			$order_id         = $order->get_id();
+			$user_id          = $order->get_user_id();
+			$currency         = get_woocommerce_currency();
+			$account_id       = $this->accountid;
+			$transaction_id   = str_pad( $order_id, 12, '0', STR_PAD_LEFT );
+			$transaction_id1  = wp_rand( 1, 999 ); // lets to create a random number.
+			$transaction_id2  = substr_replace( $transaction_id, $transaction_id1, 0, -9 ); // new order number.
+			$shop_name        = $this->commercename;
+			$test             = $this->test_mode();
+			$url_callback     = $this->notify_url;
+			$url_cancel       = html_entity_decode( $order->get_cancel_order_url() );
+			$url_complete     = utf8_encode( add_query_arg( 'utm_nooverride', '1', $this->get_return_url( $order ) ) );
+			$userip           = WC_Geolocation::get_ip_address();
+			$useragent        = wc_get_user_agent();
+			$monei_adr        = $this->charge_url;
+			$amount           = $this->amount_format( $order->get_total() );
+			$apikey           = $this->apikey;
+			$customer_emial   = $order->billing_email;
+			$token            = false;
+			$token_post_id    = false;
 			
-			if ( 'onsite' === $this->redorcc ) {
-				if ( isset( $_POST['monei-card-number'] ) && ! empty( $_POST['monei-card-number'] ) ) {
-					$card_num  = str_replace( array(' ', '-' ), '', $_POST['monei-card-number'] );
-				} else {
-					wc_add_notice( 'Fill the Credit Card Number', 'error' );
-					
-				}
-				if ( isset( $_POST['monei-card-cvc'] ) && ! empty( $_POST['monei-card-cvc'] ) ) {
-					$card_code = ( isset( $_POST['monei-card-cvc'] ) ) ? $_POST['monei-card-cvc'] : '';
-				} else {
-					wc_add_notice( 'Fill the CVC Credit Card', 'error' );
-				}
-				if ( isset( $_POST['monei-card-expiry'] ) && ! empty( $_POST['monei-card-expiry'] ) ) {
-					$exp_date  = str_replace( array( '/', ' '), '', $_POST['monei-card-expiry'] );
-				} else {
-					wc_add_notice( 'Fill the Credit Card Expiration Date', 'error' );
-				}
-				
-				if ( $card_num && $card_code && $exp_date ) {
-				
-					/*
-					if ( 'yes' === $this->debug ) {
-						$this->log->add( 'monei', '$card_num: ' . $card_num );
-						$this->log->add( 'monei', '$card_code: ' . $card_code );
-						$this->log->add( 'monei', '$exp_date: ' . $exp_date );
-					}
-					*/
-					
-					$response = $this->monei_send_cc( $order, $card_num, $card_code, $exp_date );
-					
-					if ( 'yes' === $response ) {
-						$order->payment_complete();
-						if ( 'yes' === $this->debug ) {
-							$this->log->add( 'monei', 'Redirecting to: ' . utf8_encode( add_query_arg( 'utm_nooverride', '1', $this->get_return_url( $order ) ) ) );
-						}
-						return array(
-							'result'   => 'success',
-							'redirect' => utf8_encode( add_query_arg( 'utm_nooverride', '1', $this->get_return_url( $order ) ) )
-						);
-					} elseif ( 'challenge' === $response ) {
-						$url_challenge = get_transient( 'monei_url_challenge_' . sanitize_title( $order_id ) );
-						return array(
-							'result'   => 'success',
-							'redirect' => $url_challenge,
-						);
-					}
-				}
-			} else {
-				$transaction_type = 'sale';
-    			$currency         = get_woocommerce_currency();
-    			$order_id         = $order->get_id();
-    			$customer_emial   = $order->billing_email;
-    			$currency         = get_woocommerce_currency();
-    			$account_id       = $this->accountid;
-    			$transaction_id   = str_pad( $order_id, 12, '0', STR_PAD_LEFT );
-    			$transaction_id1  = wp_rand( 1, 999 ); // lets to create a random number.
-    			$transaction_id2  = substr_replace( $transaction_id, $transaction_id1, 0, -9 ); // new order number.
-    			$shop_name        = $this->commercename;
-    			$test             = $this->test_mode();
-    			$url_callback     = $this->notify_url;
-    			$url_cancel       = html_entity_decode( $order->get_cancel_order_url() );
-    			$url_complete     = utf8_encode( add_query_arg( 'utm_nooverride', '1', $this->get_return_url( $order ) ) );
-    			$userip           = WC_Geolocation::get_ip_address();
-    			$useragent        = wc_get_user_agent();
-    			$monei_adr        = $this->charge_url;
-    			$amount           = $this->amount_format( $order->get_total() );
-    			$apikey           = $this->apikey;
-    
-    			$body = array(
-    				'amount'      => $amount,
-    				'currency'    => $currency,
-    				'orderId'     => $transaction_id2,
-    				'description' => 'Order' . $order_id,
-    				'customer'    => array(
-    					'email'   => $customer_emial,
-    				),
-    				'callbackUrl' => $url_callback,
-    				'completeUrl' => $url_complete,
-    				'cancelUrl'   => $url_cancel,
-    			);
-    
-    			$data_string = json_encode( $body );
-    			$options     = array(
-    				'headers' => array(
-    					'Content-Type'  => 'application/json',
-    					'Authorization' => $apikey,
-    					),
-    				'body'    => $data_string,
-    				);
-    			if ( 'yes' === $this->debug ) {
-    				$this->log->add( 'monei', print_r( $options, true ) );
-    			}
-    			$monei_adr     = 'https://api.monei.net/v1/payments';
-    			$response      = wp_remote_post( $monei_adr, $options );
-    			$response_code = wp_remote_retrieve_response_code( $response );
-    			$response_body = wp_remote_retrieve_body( $response );
-    			$result        = json_decode( $response_body );
-    			$urlchallenge  = $result->redirect_url;
-    			$refultmonei   = $result->result;
-    
-    			if ( 'yes' === $this->debug ) {
-    				$this->log->add( 'monei', '/*************************/');
-    				$this->log->add( 'monei', '     Get URL To redirect     ');
-    				$this->log->add( 'monei', '/*************************/');
-    				$this->log->add( 'monei', '$response_body: ' . $response_body );
-    				$this->log->add( 'monei', 'URL: ' . $result->nextAction->redirectUrl );
-    			}
-    
-    			return array(
-    				'result'   => 'success',
-    				'redirect' => $result->nextAction->redirectUrl,
-    			);
+			if ( isset( $_POST['moneitoken'] ) ) {
+				$token_post_id = sanitize_text_field( $_POST['moneitoken'] );
 			}
+
+			if ( $token_post_id && ( 'no' !== $token_post_id && 'yes' !== $token_post_id ) ) {
+				$token_ob = WC_Payment_Tokens::get( $token_post_id );
+				$token    = $token_ob->get_token();
+			}
+			
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', '$token_post_id: ' . $token_post_id );
+				$this->log->add( 'monei', '$token: ' . $token );
+				//$this->log->add( 'monei', '$token_ob: ' . print_r( $token_ob, true ) );
+			}
+			
+			if ( 'yes' === $this->tokenization && 'yes' === $token_post_id ) {
+				update_post_meta( $order_id, 'get_token', 'yes' );
+				$get_token = get_post_meta( $order_id, 'get_token', true );
+				if ( 'yes' === $this->debug ) {
+					$this->log->add( 'monei', '$get_token: ' . $get_token );
+				}
+				$body = array(
+					'amount'              => $amount,
+					'currency'            => $currency,
+					'orderId'             => $transaction_id2,
+					'description'         => 'Descripcion del pedido',
+					'customer'            => array(
+						'email' => $customer_emial,
+					),
+					'callbackUrl'          => $url_callback,
+					'completeUrl'          => $url_complete,
+					'cancelUrl'            => $url_cancel,
+					'generatePaymentToken' => 'true',
+				);
+			} elseif ( 'yes' === $this->tokenization && $token ) {
+				$body = array(
+					'amount'       => $amount,
+					'currency'     => $currency,
+					'orderId'      => $transaction_id2,
+					'description'  => 'Descripcion del pedido',
+					'customer'     => array(
+						'email' => $customer_emial,
+					),
+					'callbackUrl'  => $url_callback,
+					'completeUrl'  => $url_complete,
+					'cancelUrl'    => $url_cancel,
+					'paymentToken' => $token,
+				);
+			} else {
+				update_post_meta( $order_id, 'get_token', 'no' );
+				$get_token = get_post_meta( $order_id, 'get_token', true );
+				if ( 'yes' === $this->debug ) {
+					$this->log->add( 'monei', '$get_token: ' . $get_token );
+				}
+				$body = array(
+					'amount'      => $amount,
+					'currency'    => $currency,
+					'orderId'     => $transaction_id2,
+					'description' => 'Descripcion del pedido',
+					'customer'    => array(
+					'email' => $customer_emial,
+					),
+					'callbackUrl' => $url_callback,
+					'completeUrl' => $url_complete,
+					'cancelUrl'   => $url_cancel,
+				);	
+			}
+
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', '$body: ' . print_r( json_decode( $body ), true ) );
+			}
+
+			$data_string = json_encode( $body );
+			$options     = array(
+				'headers' => array(
+					'Content-Type'  => 'application/json',
+					'Authorization' => $apikey,
+					),
+				'body'    => $data_string,
+				);
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', print_r( $options, true ) );
+			}
+			$monei_adr         = 'https://api.monei.net/v1/payments';
+			$response          = wp_remote_post( $monei_adr, $options );
+			$response_code     = wp_remote_retrieve_response_code( $response );
+			$response_body     = wp_remote_retrieve_body( $response );
+			$result            = json_decode( $response_body );
+			$urlchallenge      = $result->redirect_url;
+			$refultmonei       = $result->result;
+			$status            = $result->status;
+			$authorizationCode = $result->authorizationCode;
+			$id                = $result->id;
+
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', '$response_body: ' . print_r( $response, true ) );
+				$this->log->add( 'monei', 'URL: ' . print_r( $result, true ) );
+				$this->log->add( 'monei', '/*************************/');
+				$this->log->add( 'monei', '     Get URL To redirect     ');
+				$this->log->add( 'monei', '/*************************/');
+				$this->log->add( 'monei', '$response_body: ' . $response_body );
+				$this->log->add( 'monei', 'URL: ' . $result->nextAction->redirectUrl );
+				$this->log->add( 'monei', '$status: ' . $status );
+				$this->log->add( 'monei', '$authorizationCode: ' . $authorizationCode );
+				$this->log->add( 'monei', '$id: ' . $id );
+			}
+
+			return array(
+				'result'   => 'success',
+				'redirect' => $result->nextAction->redirectUrl,
+			);
 		}
 		/**
-		 * Output for the order received page.
-		 *
-		 * @access public
-		 * @return void
-		 */
+		* Output for the order received page.
+		*
+		* @access public
+		* @return void
+		*/
 		function receipt_page( $order ) {
 			echo '<p>' . esc_html__( 'Thank you for your order, please click the button below to pay with Credit Card via MONEI.', 'monei' ) . '</p>';
 			echo $this->generate_monei_form( $order );
 		}
 
 		/**
-		 * Check for Monei HTTP Notification
-		 *
-		 * @access public
-		 * @return void
-		 */
+		* Check for Monei HTTP Notification
+		*
+		* @access public
+		* @return void
+		*/
 		function check_ipn_response() {
 			if ( 'yes' === $this->debug ) {
 				$this->log->add( 'monei', ' ' );
@@ -631,9 +556,9 @@ function woocommerce_gateway_monei_init() {
 			}
 			@ob_clean();
 			$json   = file_get_contents( 'php://input' );
-    		$data   = json_decode( $json );
-    		$result = $data->status;
-    		if ( 'yes' === $this->debug ) {
+			$data   = json_decode( $json );
+			$result = $data->status;
+			if ( 'yes' === $this->debug ) {
 				$this->log->add( 'monei', $json );
 				$this->log->add( 'monei', '$result: ' . $result  );
 			}
@@ -646,12 +571,12 @@ function woocommerce_gateway_monei_init() {
 			}
 		}
 		/**
-		 * Successful Payment!
-		 *
-		 * @access public
-		 * @param array $posted
-		 * @return void
-		 */
+		* Successful Payment!
+		*
+		* @access public
+		* @param array $posted
+		* @return void
+		*/
 		function successful_request( $data ) {
 			global $woocommerce;
 
@@ -661,7 +586,9 @@ function woocommerce_gateway_monei_init() {
 			$order2           = substr( $order_id, 3 ); // cojo los 9 digitos del final.
 			$order            = $this->get_monei_order( (int) $order2 );
 			$status           = sanitize_text_field( $data->status );
-			$amount           = floatval($data->amount)/100;
+			$amount           = floatval( $data->amount ) / 100;
+			$json             = file_get_contents( 'php://input' );
+			$data             = json_decode( $json );
 			
 			if ( 'yes' === $this->debug ) {
 				$this->log->add( 'monei', '$monei_order_id: ' . $monei_order_id );
@@ -686,31 +613,11 @@ function woocommerce_gateway_monei_init() {
 					$order->update_status( 'on-hold', sprintf( __( 'Validation error: Order vs. Notification amounts do not match (order: %1$s - received: %2&s).', 'monei' ), $amountwoo, $amount ) );
 					exit;
 				}
-                /*
-				$parts = explode( 'T', $timestamp );
-				$part2 = explode( '.', $parts[1] );
-				$date  = $parts[0];
-				$hour  = $part2[0];
-				
-				if ( 'yes' === $this->debug ) {
-					$this->log->add( 'monei', 'Timestamp: ' . $timestamp );
-					$this->log->add( 'monei', 'Date: ' . $date );
-					$this->log->add( 'monei', 'Hour: ' . $hour );
-				}
-				*/
-				
+
 				if ( ! empty( $monei_order_id ) ) {
 					update_post_meta( $order->get_id(), '_payment_order_number_monei', $monei_order_id );
 				}
-				/*
-				if ( ! empty( $date ) ) {
-					update_post_meta( $order->get_id(), '_payment_date_monei', $date );
-				}
-				
-				if ( ! empty( $hour ) ) {
-					update_post_meta( $order->get_id(), '_payment_hour_monei', $hour );
-				}
-				*/
+
 				if ( ! empty( $order_id ) ) {
 					update_post_meta( $order->get_id(), '_payment_wc_order_id_monei', $order_id );
 				}
@@ -721,6 +628,44 @@ function woocommerce_gateway_monei_init() {
 				$order->payment_complete();
 				if ( 'completed' === $this->orderdo ) {
 					$order->update_status( 'completed', __( 'Order Completed by MONEI', 'monei' ) );
+				}
+				
+				$get_token = get_post_meta( $order->get_id(), 'get_token', true );
+				
+				if ( 'yes' === $this->debug ) {
+					$this->log->add( 'monei', '$get_token: ' . $get_token );
+				}
+				
+				if ( 'yes' === $get_token ) {
+					$monei        = new Monei\MoneiClient( $this->apikey );
+					$data_payment = $monei->payments->get( $monei_order_id );
+					
+					$data_array   = json_decode( $data_payment );
+					
+					if ( isset( $data_array->paymentToken ) ) {
+						if ( 'yes' === $this->debug ) {
+							$this->log->add( 'monei', '$token: ' . $data_array->paymentToken );
+							$this->log->add( 'monei', '$brand: ' .$data->paymentMethod->card->brand );
+							$this->log->add( 'monei', '$lastfour: ' . $data->paymentMethod->card->last4 );
+						}
+						$token_n  = $data_array->paymentToken;
+						$brand    = $data->paymentMethod->card->brand;
+						$lastfour = $data->paymentMethod->card->last4;
+						$token    = new WC_Payment_Token_CC();
+						$token->set_token( $token_n );
+						$token->set_gateway_id( 'monei' );
+						$token->set_user_id( $order->get_user_id() );
+						$token->set_card_type( $brand );
+						$token->set_last4( $lastfour );
+						$token->set_expiry_month( '12' );
+						$token->set_expiry_year( '2040' );
+						$token->set_default( true );
+						$token->save();
+					}
+				}
+
+				if ( 'yes' === $this->debug ) {
+					$this->log->add( 'monei', '$data_payment: ' . $data_payment );
 				}
 
 				if ( 'yes' === $this->debug ) {
@@ -748,6 +693,55 @@ function woocommerce_gateway_monei_init() {
 		function get_monei_order( $order_id ) {
 			$order = new WC_Order( $order_id );
 			return $order;
+		}
+		
+		function payment_fields() {
+
+			if ( is_user_logged_in() && 'yes' === $this->tokenization ) {
+				$user_id = get_current_user_id();
+				$tokens = WC_Payment_Tokens::get_customer_tokens( $user_id, $this->id );
+				if ( ! empty( $tokens ) ) {
+					echo '<h4>Select a Credit Card</h4>';
+					echo '<div class="credit-cards-monei">';
+					foreach ( $tokens as $token ) {
+						$is_default = $token->is_default();
+						if ( $is_default ) {
+							$checked = 'checked="checked"';
+						} else {
+							$checked = '';
+						}
+						echo '<div class="moneicreditcards">';
+							echo '<input id="' . $token->get_id() . '" name="moneitoken" type="radio" ' . $checked . ' value="' . $token->get_id() . '"/>';
+							echo '<label for="' . $token->get_id() . '">' . $token->get_card_type() . ' ended in ' . $token->get_last4() . ' ' . $token->get_expiry_month() . '/' . $token->get_expiry_year() . '</label>';
+						echo '</div>';
+						continue;
+					}
+						echo '<div class="moneicreditcards">';
+							echo '<input id="yes" name="moneitoken" type="radio" value="yes"/>';
+							echo '<label for="yes">Add new Credit Card</label>';
+						echo '</div>';
+						echo '<div class="moneicreditcards">';
+							echo '<input id="no" name="moneitoken" type="radio" value="no"/>';
+							echo '<label for="no">Do not use any Credit Card</label>';
+						echo '</div>';
+					echo '</div>';
+				} else {
+					echo '<div class="credit-cards-monei">
+							<h4>Do we save your credit card?</h4>
+							<p>We won\'t keep your card, we\'ll keep a token that MONEI will provide. It\'s totally safe.</p>
+							<div class="moneicreditcards">
+							<input id="yes" name="moneitoken" type="radio" value="yes"/>
+							<label for="yes">Yes</label>
+						</div>
+						<div class="moneicreditcards">
+							<input id="no" name="moneitoken" type="radio" value="no"/>
+							<label for="no">No</label>
+						</div>
+					</div>';
+				}
+			} else {
+				echo $this->description;
+			}
 		}
 		
 		/**
@@ -923,7 +917,7 @@ function woocommerce_gateway_monei_init() {
 				} else {
 					if ( is_wp_error( $refund_asked ) ) {
 						if ( 'yes' === $this->debug ) {
-							$this->log->add( 'redsys', __( 'Refund Failed: ', 'monei' ) . $refund_asked->get_error_message() );
+							$this->log->add( 'monei', __( 'Refund Failed: ', 'monei' ) . $refund_asked->get_error_message() );
 						}
 						return new WP_Error( 'error', $refund_asked->get_error_message() );
 					}
@@ -931,7 +925,7 @@ function woocommerce_gateway_monei_init() {
 	
 				if ( is_wp_error( $refund_asked ) ) {
 					if ( 'yes' === $this->debug ) {
-						$this->log->add( 'redsys', __( 'Refund Failed: ', 'monei' ) . $refund_asked->get_error_message() );
+						$this->log->add( 'monei', __( 'Refund Failed: ', 'monei' ) . $refund_asked->get_error_message() );
 					}
 					return new WP_Error( 'error', $refund_asked->get_error_message() );
 				}
