@@ -3,11 +3,11 @@ Tags: woocommerce, monei, credit card, payment gateway, stripe, paypal, gateway
 Contributors: monei, j.conti
 Requires at least: 4.0
 Tested up to: 5.6
-Stable tag: 4.0.0
+Stable tag: 4.1.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 3.0
-WC tested up to: 4.7
+WC tested up to: 4.9
 
 Accept payments in your WooCommerce store using MONEI payment gateway
 
@@ -67,6 +67,10 @@ MONEI is available to businesses in all European countries. With MONEI, you can 
 6. Refunds within order tab
 
 == Changelog ==
+
+== 4.1.0 ==
+
+* NEW: Added compatibility with WooCommerce Subscriptions.
 
 == 4.0.0 ==
 

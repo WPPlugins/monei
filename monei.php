@@ -11,12 +11,12 @@
  * Plugin Name: WooCommerce MONEI Gateway
  * Plugin URI: https://wordpress.org/plugins/monei/
  * Description: Extends WooCommerce with a MONEI gateway. Best payment gateway rates. The perfect solution to manage your digital payments.
- * Version: 4.0.0
+ * Version: 4.1.0
  * Author: MONEI
  * Author URI: https://www.monei.net/
  * Tested up to: 5.6
  * WC requires at least: 3.0
- * WC tested up to: 4.7
+ * WC tested up to: 4.9
  * Text Domain: monei
  * Domain Path: /languages/
  * Copyright: (C) 2017 MONEI.
@@ -24,7 +24,7 @@
  * License URI: http://www.gnu.org/licenses/gpl-3.0.html
  */
 
-define( 'MONEI_VERSION', '4.0.0' );
+define( 'MONEI_VERSION', '4.1.0' );
 define( 'MONEI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'MONEI_SIGNUP', 'https://dashboard.monei.net/?action=signUp' );
 define( 'MONEI_WEB', 'https://monei.net/' );
@@ -90,6 +90,16 @@ function woocommerce_gateway_monei_init() {
 				'products',
 				'tokenization',
 				'refunds',
+				'subscriptions',
+				'subscription_cancellation',
+				'subscription_suspension',
+				'subscription_reactivation',
+				'subscription_amount_changes',
+				'subscription_date_changes',
+				'subscription_payment_method_change',
+				'subscription_payment_method_change_customer',
+				'subscription_payment_method_change_admin',
+				'multiple_subscriptions',
 			);
 			$this->init_form_fields();
 			$this->init_settings();
@@ -99,6 +109,10 @@ function woocommerce_gateway_monei_init() {
 			add_action( 'woocommerce_update_options_payment_gateways_' . $this->id, array( $this, 'process_admin_options' ) );
 			// Payment listener/API hook.
 			add_action( 'woocommerce_api_wc_gateway_' . $this->id, array( $this, 'check_ipn_response' ) );
+			
+			if ( class_exists( 'WC_Subscriptions_Order' ) ) {
+				add_action( 'woocommerce_scheduled_subscription_payment_' . $this->id, array( $this, 'doing_scheduled_subscription_payment' ), 10, 2 );
+			}
 			if ( ! $this->is_valid_for_use() ) {
 				$this->enabled = false;
 			}
@@ -110,14 +124,38 @@ function woocommerce_gateway_monei_init() {
 		 * @access public
 		 * @return bool
 		 */
-	function is_valid_for_use() {
-		
-		if ( ! in_array( get_woocommerce_currency(), array( 'EUR', 'USD', 'GBP' ), true ) ) {
-			return false;
-		} else {
-			return true;
+		function is_valid_for_use() {
+
+			if ( ! in_array( get_woocommerce_currency(), array( 'EUR', 'USD', 'GBP' ), true ) ) {
+				return false;
+			} else {
+				return true;
+			}
 		}
-	}
+		function product_description( $order ) {
+
+			$product_id = '';
+			$name       = '';
+			$sku        = '';
+			foreach ( $order->get_items() as $item ) {
+				$product_id .= $item->get_product_id() . ', ';
+				$name       .= $item->get_name() . ', ';
+				$sku        .= get_post_meta( $item->get_product_id(), '_sku', true) . ', ';
+			}
+			// Can be order, id, name or sku
+			$description_type = 'name';
+			
+			if ( 'id' === $description_type ) {
+				$description = $product_id;
+			} elseif ( 'name' === $description_type ) {
+				$description = $name;
+			} elseif ( 'sku' === $description_type ) {
+				$description = $sku;
+			} else {
+				$description = __( 'Order', 'monei' ) . ' ' . $order->get_order_number();
+			}
+			return $description;
+		}
 		/**
 		 * Admin Panel Options
 		 *
@@ -384,6 +422,21 @@ function woocommerce_gateway_monei_init() {
 			}
 			return $customer_token;
 		}
+		
+		protected function order_contains_subscription( $order_id ) {
+			if ( ! function_exists( 'wcs_order_contains_subscription' ) ) {
+				return false;
+			} elseif ( wcs_order_contains_subscription( $order_id ) ) {
+				return true;
+			} elseif ( wcs_order_contains_resubscribe( $order_id ) ) {
+				return true;
+			} elseif ( wcs_order_contains_renewal( $order_id ) ) {
+				return true;
+			} else {
+				return false;
+			}
+		}
+		
 		/**
 		 * Process the payment and return the result
 		 *
@@ -394,6 +447,7 @@ function woocommerce_gateway_monei_init() {
 		function process_payment( $order_id ) {
 
 			$order            = new WC_Order( $order_id );
+			$descripcion      = $this->product_description( $order );
 			$transaction_type = 'sale';
 			$currency         = get_woocommerce_currency();
 			$order_id         = $order->get_id();
@@ -432,7 +486,7 @@ function woocommerce_gateway_monei_init() {
 				//$this->log->add( 'monei', '$token_ob: ' . print_r( $token_ob, true ) );
 			}
 			
-			if ( 'yes' === $this->tokenization && 'yes' === $token_post_id ) {
+			if ( ( $this->order_contains_subscription( $order_id ) && ! $token ) || ( 'yes' === $this->tokenization && 'yes' === $token_post_id ) ) {
 				update_post_meta( $order_id, 'get_token', 'yes' );
 				$get_token = get_post_meta( $order_id, 'get_token', true );
 				if ( 'yes' === $this->debug ) {
@@ -442,7 +496,7 @@ function woocommerce_gateway_monei_init() {
 					'amount'              => $amount,
 					'currency'            => $currency,
 					'orderId'             => $transaction_id2,
-					'description'         => 'Descripcion del pedido',
+					'description'         => $descripcion,
 					'customer'            => array(
 						'email' => $customer_emial,
 					),
@@ -451,12 +505,12 @@ function woocommerce_gateway_monei_init() {
 					'cancelUrl'            => $url_cancel,
 					'generatePaymentToken' => 'true',
 				);
-			} elseif ( 'yes' === $this->tokenization && $token ) {
+			} elseif ( ( $this->order_contains_subscription( $order_id ) ) || ( 'yes' === $this->tokenization && $token ) ) {
 				$body = array(
 					'amount'       => $amount,
 					'currency'     => $currency,
 					'orderId'      => $transaction_id2,
-					'description'  => 'Descripcion del pedido',
+					'description'  => $descripcion,
 					'customer'     => array(
 						'email' => $customer_emial,
 					),
@@ -475,7 +529,7 @@ function woocommerce_gateway_monei_init() {
 					'amount'      => $amount,
 					'currency'    => $currency,
 					'orderId'     => $transaction_id2,
-					'description' => 'Descripcion del pedido',
+					'description' => $descripcion,
 					'customer'    => array(
 					'email' => $customer_emial,
 					),
@@ -743,10 +797,94 @@ function woocommerce_gateway_monei_init() {
 				echo $this->description;
 			}
 		}
-		
 		/**
-		* Refund
-		**/
+		 * Copyright: (C) 2013 - 2021 José Conti
+		 */
+		public function doing_scheduled_subscription_payment( $amount_to_charge, $renewal_order ) {
+
+			$order_id    = $renewal_order->get_id();
+			$order       = $renewal_order;
+			$amount      = $amount_to_charge;
+			$user_id     = $order->get_user_id();
+			$descripcion = $this->product_description( $order );
+
+			$transaction_type = 'sale';
+			$currency         = get_woocommerce_currency();
+			$currency         = get_woocommerce_currency();
+			$account_id       = $this->accountid;
+			$transaction_id   = str_pad( $order_id, 12, '0', STR_PAD_LEFT );
+			$transaction_id1  = wp_rand( 1, 999 ); // lets to create a random number.
+			$transaction_id2  = substr_replace( $transaction_id, $transaction_id1, 0, -9 ); // new order number.
+			$shop_name        = $this->commercename;
+			$test             = $this->test_mode();
+			$url_callback     = $this->notify_url;
+			$url_cancel       = html_entity_decode( $order->get_cancel_order_url() );
+			$url_complete     = utf8_encode( add_query_arg( 'utm_nooverride', '1', $this->get_return_url( $order ) ) );
+			$monei_adr        = $this->charge_url;
+			$amount           = $this->amount_format( $order->get_total() );
+			$apikey           = $this->apikey;
+			$customer_emial   = $order->billing_email;
+			$token            = false;
+			$token_post_id    = false;
+			
+			$token =  $this->get_users_token_bulk( $user_id );
+			
+			$body             = array(
+				'amount'       => $amount,
+				'currency'     => $currency,
+				'orderId'      => $transaction_id2,
+				'description'  => $descripcion,
+				'customer'     => array(
+					'email' => $customer_emial,
+				),
+				'callbackUrl'  => $url_callback,
+				'completeUrl'  => $url_complete,
+				'cancelUrl'    => $url_cancel,
+				'paymentToken' => $token,
+			);
+		
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', '$body: ' . print_r( json_decode( $body ), true ) );
+			}
+
+			$data_string = json_encode( $body );
+			$options     = array(
+				'headers' => array(
+					'Content-Type'  => 'application/json',
+					'Authorization' => $apikey,
+					),
+				'body'    => $data_string,
+			);
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', print_r( $options, true ) );
+			}
+			$monei_adr         = 'https://api.monei.net/v1/payments';
+			$response          = wp_remote_post( $monei_adr, $options );
+			$response_code     = wp_remote_retrieve_response_code( $response );
+			$response_body     = wp_remote_retrieve_body( $response );
+			$result            = json_decode( $response_body );
+			$urlchallenge      = $result->redirect_url;
+			$refultmonei       = $result->result;
+			$status            = $result->status;
+			$authorizationCode = $result->authorizationCode;
+			$id                = $result->id;
+
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', '$response_body: ' . print_r( $response, true ) );
+				$this->log->add( 'monei', 'URL: ' . print_r( $result, true ) );
+				$this->log->add( 'monei', '/*************************/');
+				$this->log->add( 'monei', '     Get URL To redirect     ');
+				$this->log->add( 'monei', '/*************************/');
+				$this->log->add( 'monei', '$response_body: ' . $response_body );
+				$this->log->add( 'monei', 'URL: ' . $result->nextAction->redirectUrl );
+				$this->log->add( 'monei', '$status: ' . $status );
+				$this->log->add( 'monei', '$authorizationCode: ' . $authorizationCode );
+				$this->log->add( 'monei', '$id: ' . $id );
+			}
+		}
+		/**
+		 * Refund
+		 */
 		
 		function ask_for_refund( $order_id, $transaction_id, $amount ) {
 
