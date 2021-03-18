@@ -11,7 +11,7 @@
  * Plugin Name: WooCommerce MONEI Gateway
  * Plugin URI: https://wordpress.org/plugins/monei/
  * Description: Extends WooCommerce with a MONEI gateway. Best payment gateway rates. The perfect solution to manage your digital payments.
- * Version: 4.1.0
+ * Version: 4.1.1
  * Author: MONEI
  * Author URI: https://www.monei.net/
  * Tested up to: 5.6
@@ -24,7 +24,7 @@
  * License URI: http://www.gnu.org/licenses/gpl-3.0.html
  */
 
-define( 'MONEI_VERSION', '4.1.0' );
+define( 'MONEI_VERSION', '4.1.1' );
 define( 'MONEI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'MONEI_SIGNUP', 'https://dashboard.monei.net/?action=signUp' );
 define( 'MONEI_WEB', 'https://monei.net/' );
@@ -471,6 +471,12 @@ function woocommerce_gateway_monei_init() {
 			$token            = false;
 			$token_post_id    = false;
 			
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', '$url_callback: ' . $url_callback );
+				$this->log->add( 'monei', '$url_cancel: ' . $url_cancel );
+				$this->log->add( 'monei', '$url_complete: ' . $url_complete );
+			}
+			
 			if ( isset( $_POST['moneitoken'] ) ) {
 				$token_post_id = sanitize_text_field( $_POST['moneitoken'] );
 			}
@@ -503,6 +509,7 @@ function woocommerce_gateway_monei_init() {
 					'callbackUrl'          => $url_callback,
 					'completeUrl'          => $url_complete,
 					'cancelUrl'            => $url_cancel,
+					'failUrl'              => $url_cancel,
 					'generatePaymentToken' => 'true',
 				);
 			} elseif ( ( $this->order_contains_subscription( $order_id ) ) || ( 'yes' === $this->tokenization && $token ) ) {
@@ -517,6 +524,7 @@ function woocommerce_gateway_monei_init() {
 					'callbackUrl'  => $url_callback,
 					'completeUrl'  => $url_complete,
 					'cancelUrl'    => $url_cancel,
+					'failUrl'      => $url_cancel,
 					'paymentToken' => $token,
 				);
 			} else {
@@ -536,6 +544,7 @@ function woocommerce_gateway_monei_init() {
 					'callbackUrl' => $url_callback,
 					'completeUrl' => $url_complete,
 					'cancelUrl'   => $url_cancel,
+					'failUrl'     => $url_cancel,
 				);	
 			}
 
@@ -624,6 +633,36 @@ function woocommerce_gateway_monei_init() {
 				wp_die( 'MONEI Notification Request Failure' );
 			}
 		}
+		function is_paid( $order_id ){
+
+			$order       = wc_get_order( $order_id );
+			$status      = $order->get_status();
+			$status_paid = array(
+				'pending',
+			);
+			if ( $status_paid ) {
+				foreach ( $status_paid as $spaid ) {
+					if ( ( string ) $status === ( string ) $spaid ) {
+						if ( 'yes' === $this->debug ) {
+							$this->log->add( 'monei', '$status: ' . $status );
+							$this->log->add( 'monei', '$spaid: ' . $spaid );
+							$this->log->add( 'monei', 'Returning false' );
+						}
+						return false;
+					}
+					continue;
+				}
+				if ( 'yes' === $this->debug ) {
+					$this->log->add( 'monei', 'Returning true' );
+				}
+				return true;
+			} else {
+				if ( 'yes' === $this->debug ) {
+					$this->log->add( 'monei', 'Returning false' );
+				}
+				return false;
+			}
+		}
 		/**
 		* Successful Payment!
 		*
@@ -679,6 +718,10 @@ function woocommerce_gateway_monei_init() {
 				// Payment completed.
 				$order->add_order_note( __( 'HTTP Notification received - payment completed', 'monei' ) );
 				$order->add_order_note( __( 'MONEI Order Number: ', 'monei' ) . $monei_order_id );
+				$is_paid = $this->is_paid( $order2 );
+				if ( $is_paid ) {
+					return;
+				}
 				$order->payment_complete();
 				if ( 'completed' === $this->orderdo ) {
 					$order->update_status( 'completed', __( 'Order Completed by MONEI', 'monei' ) );
