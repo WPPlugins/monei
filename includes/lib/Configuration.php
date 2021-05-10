@@ -436,7 +436,7 @@ class Configuration
     {
         return array(
           array(
-            "url" => "http://api.monei.net/v1",
+            "url" => "http://api.monei.com/v1",
             "description" => "MONEI API v1",
           )
         );

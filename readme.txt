@@ -3,60 +3,61 @@ Tags: woocommerce, credit card, payment gateway, payments, ecommerce
 Contributors: monei, j.conti
 Requires at least: 4.0
 Tested up to: 5.7
-Stable tag: 4.1.1
+Stable tag: 4.2.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 3.0
-WC tested up to: 5.1
+WC tested up to: 5.2
 
 Accept payments in your WooCommerce store using MONEI payment gateway
 
 == Description ==
 
-= Accept payments with MONEI =
-
-MONEI is available to businesses in all European countries. With MONEI, you can accept all major debit and credit cards from customers in any country worldwide in 230+ currencies, as well as Apple Pay, Google Pay, PayPal Alipay... and other local payment methods, such as Bizum, or SEPA Direct Debit. Worldwide support to merchants is on the works.
-
-= Why use the MONEI for WooCommerce plugin? =
-
-ACCEPT ONLINE PAYMENTS WITH MONEI
+= ACCEPT ONLINE PAYMENTS WITH MONEI =
 MONEI is an e-commerce payment gateway for WooCommerce (and other e-commerce platforms). 
 
-Its payment gateway platform is the choice of many Spain and Andorra based e-commerce businesses. Use MONEI’s technology to offer your customers all major payment methods within one single gateway. 
+
+Its payment gateway is the choice of many Spain and Andorra based e-commerce businesses. Use MONEI’s technology to accept and manage all major and alternative payment methods in a single platform. 
+
 
 MONEI is dedicated to helping you simplify your digital payments so you can focus on growing your online business. 
 
-
-PAYMENT METHODS 
+= PAYMENT METHODS =
 Use MONEI’s payment gateway to accept debit and credit card payments from customers worldwide in 230+ currencies. 
+
 
 Let shoppers pay from the convenience of their smartphone with digital wallets like Apple Pay, Google Pay, and PayPal. And accept local payment methods such as Bizum (Spain) and SEPA Direct Debit (EU).
 
+
 Offering customers many payment methods leads to an increase in sales and customer satisfaction. 🚀
 
+= WHY TO USE MONEI’S PAYMENT GATEWAY PLUGIN FOR WOOCOMMERCE =
 
-WHY TO USE MONEI’S PAYMENT GATEWAY PLUGIN FOR WOOCOMMERCE
+MONEI’s serverless architecture allows you to scale and process a high volume of transactions. Its dynamic pricing model means as you sell more your transaction fees decrease. Once you’re an approved merchant, enjoy 1-day payment settlements.
 
-MONEI’s serverless architecture allows you to scale and process a high volume of transactions. Its dynamic pricing model means that as you sell more your transaction fees decrease. Once you’re an approved merchant, enjoy 1-day payment settlements.
 
 Payment security is crucial. MONEI is PCI DSS compliant, 3D Secure, and uses payment tokenization to make sure sensitive payment information is never compromised. 
 
+
 Connect your custom domain to MONEI and customize the appearance of your checkout page to build trust and brand awareness.
+
 
 With MONEI’s payment gateway for e-commerce, get real-time sales analytics via your customer dashboard.
 
-Please go to the 👉[signup page](https://dashboard.monei.net/)👈 to create a new MONEI account. Contact support@monei.net if you have any questions or feedback about this plugin.
+
+Please go to the 👉 [signup page](https://dashboard.monei.com/) 👈 to create a new MONEI account. Contact support@monei.com if you have any questions or feedback about this plugin.
 
 
-PAYMENT GATEWAY FEATURES
-* Merchants support for all available MONEI payment methods 
-* Accept all major payment methods within on single solution 
+= PAYMENT GATEWAY FEATURES =
+* Merchant support for all available MONEI payment methods 
+* Accept and manage all major and alternative payment methods in a single platform 
 * Quickly and easily integrate with your WooCommerce website using MONEI’s API 
 * Connect your custom domain to MONEI and customize the appearance of your checkout page
-* Serverless architecture allows you to scale and process a high volume of transactions
+* Scale and process a high volume of transactions
 * Dynamic pricing model — as you sell more your transaction fees decrease
 * Verified merchants enjoy 1-day payment settlements
-* PCI-DSS compliant self-hosted flexible input fields
+* PCI-DSS compliant 
+* Self-hosted flexible input fields
 * Supports 3D Secure and 3D Secure exemptions
 * Tokenization for deep integration of recurring billing + usage-based charges
 * Subscriptions support for various payment methods via WooCommerce Subscriptions
@@ -65,17 +66,21 @@ PAYMENT GATEWAY FEATURES
 * Notifications via email or SMS for customer information and monitoring your store
 * Get real-time sales analytics via your customer dashboard
 
-GETTING STARTED WITH MONEI
-1. How do I open my MONEI account so I can plugin with WooCommerce? 
-Learn how to [get started with MONEI here ››](https://support.monei.net/article/271-get-started-with-monei)
 
-2. What countries does MONEI support? 
-Currently, MONEI is available in Spain and Andorra, but our global expansion is happening fast. Join our newsletter here to get notified once we support your country! 
+= GETTING STARTED WITH MONEI =
 
-3. I have different questions about this plugin.
-Please contact support@monei.net with your MONEI ID. Describe your problem in detail and include screenshots when necessary.
+1 - How do I open my MONEI account so I can plug in with WooCommerce? 
 
-[WooCommerce Demo Store with MONEI](http://woocommerce.demo-monei.com/)
+Learn how to [get started with MONEI here ››](https://support.monei.com/hc/en-us/articles/360017801677-Get-started-with-MONEI)
+
+2 - What countries does MONEI support? 
+
+Currently, MONEI is available in Spain and Andorra, but our global expansion is happening fast. [Join our newsletter here](https://client.moonmail.io/ac8e391c-8cfb-46e3-aed9-e7a84d0fd830/forms/6bafcdbf-442a-4e3b-874f-7e2ed30ee001) to get notified once we support your country! 
+
+3 - I have different questions about this plugin.
+
+Please contact support@monei.com with your MONEI ID. Describe your problem in detail and include screenshots when necessary.
+
 
 == Installation ==
 
@@ -95,14 +100,14 @@ Please contact support@monei.net with your MONEI ID. Describe your problem in de
 
 == Screenshots ==
 
-1. Fully customizable checkout and payment form
-2. Fully customizable admin
-3. Bulk actions
-4. Pre-authorizations
-5. Confirm Preauthorizations from Order
-6. Refunds within order tab
+1. Apple Pay, Bizum, PayPal, credit Card
+2. Google Pay, Bizum, PayPal, credit Card
 
 == Changelog ==
+
+== 4.2.0 ==
+
+* Updated API URLs.
 
 == 4.1.1 ==
 

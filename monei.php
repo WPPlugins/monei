@@ -11,12 +11,12 @@
  * Plugin Name: WooCommerce MONEI Gateway
  * Plugin URI: https://wordpress.org/plugins/monei/
  * Description: Extends WooCommerce with a MONEI gateway. Best payment gateway rates. The perfect solution to manage your digital payments.
- * Version: 4.1.1
+ * Version: 4.2.0
  * Author: MONEI
  * Author URI: https://www.monei.net/
- * Tested up to: 5.6
+ * Tested up to: 5.7
  * WC requires at least: 3.0
- * WC tested up to: 4.9
+ * WC tested up to: 5.2
  * Text Domain: monei
  * Domain Path: /languages/
  * Copyright: (C) 2017 MONEI.
@@ -67,8 +67,8 @@ function woocommerce_gateway_monei_init() {
 			}
 			$this->has_fields           = true;
 			$this->liveurl              = 'https://pay.monei.net/checkout';
-			$this->refund_url           = 'https://api.monei.net/v1/refund';
-			$this->charge_url           = 'https://api.monei.net/v1/charge';
+			$this->refund_url           = 'https://api.monei.com/v1/refund';
+			$this->charge_url           = 'https://api.monei.com/v1/charge';
 			$this->testmode             = $this->get_option( 'testmode' );
 			$this->method_title         = __( 'MONEI', 'monei' );
 			$this->notify_url           = add_query_arg( 'wc-api', 'WC_Gateway_monei', home_url( '/' ) );
@@ -245,7 +245,7 @@ function woocommerce_gateway_monei_init() {
 					'description' => __( 'Chose what to do after the customer pay the order.', 'monei' ),
 					'default'     => 'processing',
 					'options'     => array(
-						'processing' => __( 'Mark as Processing (default & recomended)', 'monei' ),
+						'processing' => __( 'Mark as Processing (default & recommended)', 'monei' ),
 						'completed'  => __( 'Mark as Complete', 'monei' ),
 					),
 				),
@@ -563,7 +563,7 @@ function woocommerce_gateway_monei_init() {
 			if ( 'yes' === $this->debug ) {
 				$this->log->add( 'monei', print_r( $options, true ) );
 			}
-			$monei_adr         = 'https://api.monei.net/v1/payments';
+			$monei_adr         = 'https://api.monei.com/v1/payments';
 			$response          = wp_remote_post( $monei_adr, $options );
 			$response_code     = wp_remote_retrieve_response_code( $response );
 			$response_body     = wp_remote_retrieve_body( $response );
@@ -901,7 +901,7 @@ function woocommerce_gateway_monei_init() {
 			if ( 'yes' === $this->debug ) {
 				$this->log->add( 'monei', print_r( $options, true ) );
 			}
-			$monei_adr         = 'https://api.monei.net/v1/payments';
+			$monei_adr         = 'https://api.monei.com/v1/payments';
 			$response          = wp_remote_post( $monei_adr, $options );
 			$response_code     = wp_remote_retrieve_response_code( $response );
 			$response_body     = wp_remote_retrieve_body( $response );
