@@ -1,13 +1,13 @@
 === MONEI WooCommerce ===
 Tags: woocommerce, credit card, payment gateway, payments, ecommerce
-Contributors: monei, j.conti
+Contributors: monei
 Requires at least: 4.0
 Tested up to: 5.7
-Stable tag: 4.2.0
+Stable tag: 4.2.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 3.0
-WC tested up to: 5.2
+WC tested up to: 5.3
 
 Accept payments in your WooCommerce store using MONEI payment gateway
 
@@ -69,15 +69,15 @@ Please go to the 👉 [signup page](https://dashboard.monei.com/) 👈 to create
 
 = GETTING STARTED WITH MONEI =
 
-1 - How do I open my MONEI account so I can plug in with WooCommerce? 
+1. How do I open my MONEI account so I can plug in with WooCommerce? 
 
 Learn how to [get started with MONEI here ››](https://support.monei.com/hc/en-us/articles/360017801677-Get-started-with-MONEI)
 
-2 - What countries does MONEI support? 
+2. What countries does MONEI support? 
 
 Currently, MONEI is available in Spain and Andorra, but our global expansion is happening fast. [Join our newsletter here](https://client.moonmail.io/ac8e391c-8cfb-46e3-aed9-e7a84d0fd830/forms/6bafcdbf-442a-4e3b-874f-7e2ed30ee001) to get notified once we support your country! 
 
-3 - I have different questions about this plugin.
+3. I have different questions about this plugin.
 
 Please contact support@monei.com with your MONEI ID. Describe your problem in detail and include screenshots when necessary.
 
@@ -104,6 +104,10 @@ Please contact support@monei.com with your MONEI ID. Describe your problem in de
 2. Google Pay, Bizum, PayPal, credit Card
 
 == Changelog ==
+
+== 4.2.1 ==
+
+* FIXED refunds
 
 == 4.2.0 ==
 

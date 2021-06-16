@@ -11,12 +11,12 @@
  * Plugin Name: WooCommerce MONEI Gateway
  * Plugin URI: https://wordpress.org/plugins/monei/
  * Description: Extends WooCommerce with a MONEI gateway. Best payment gateway rates. The perfect solution to manage your digital payments.
- * Version: 4.2.0
+ * Version: 4.2.1
  * Author: MONEI
  * Author URI: https://www.monei.net/
  * Tested up to: 5.7
  * WC requires at least: 3.0
- * WC tested up to: 5.2
+ * WC tested up to: 5.3
  * Text Domain: monei
  * Domain Path: /languages/
  * Copyright: (C) 2017 MONEI.
@@ -24,7 +24,7 @@
  * License URI: http://www.gnu.org/licenses/gpl-3.0.html
  */
 
-define( 'MONEI_VERSION', '4.1.1' );
+define( 'MONEI_VERSION', '4.2.1' );
 define( 'MONEI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'MONEI_SIGNUP', 'https://dashboard.monei.net/?action=signUp' );
 define( 'MONEI_WEB', 'https://monei.net/' );
@@ -66,7 +66,7 @@ function woocommerce_gateway_monei_init() {
 				$this->icon = apply_filters( 'woocommerce_monei_icon', plugins_url( basename( plugin_dir_path( __FILE__ ) ), basename( __FILE__ ) ) . '/assets/images/MONEI-logo.png' );
 			}
 			$this->has_fields           = true;
-			$this->liveurl              = 'https://pay.monei.net/checkout';
+			$this->liveurl              = 'https://pay.monei.com/checkout';
 			$this->refund_url           = 'https://api.monei.com/v1/refund';
 			$this->charge_url           = 'https://api.monei.com/v1/charge';
 			$this->testmode             = $this->get_option( 'testmode' );
@@ -266,6 +266,16 @@ function woocommerce_gateway_monei_init() {
 			);
 		}
 		
+		function amount_format( $total ) {
+		
+			if ( 0 == $total || 0.00 == $total ) {
+				return 0;
+			}
+			
+			$order_total_sign = number_format( $total, 2, '', '' );
+			return $order_total_sign;
+		}
+		
 		function test_mode() {
 			if ( 'yes' === $this->testmode ) {
 				$test = 'true';
@@ -274,11 +284,6 @@ function woocommerce_gateway_monei_init() {
 			}
 			return $test;
 		}
-		
-		function amount_format( $total ) {
-    		$order_total_sign = number_format( $total, 2, '', '' );
-    		return $order_total_sign;
-    	}
 	
 		function get_monei_args( $order ) {
 			global $woocommerce;
@@ -943,114 +948,39 @@ function woocommerce_gateway_monei_init() {
 			$country            = new WC_Countries();
 			$shop_country       = $country->get_base_country();
 			$monei_adr          = $this->refund_url;
+			$api_apssword       = $this->apikey;
 			
-			$message = 'account_id' . $account_id .
-			'amount' . $amount .
-			'currency' . $currency_codes .
-			'monei_order_id' . $monei_order_number .
-			'order_id' . $order2 .
-			'shop_name' . $shop_name .
-			'test' . $test .
-			'transaction_type' . $transaction_type;
+			$amount = $this->amount_format( $amount );
 			
-			$sign = hash_hmac('sha256', $message, $password );
+			if ( 'yes' === $this->debug ) {
+				$this->log->add( 'monei', ' ' );
+				$this->log->add( 'monei', '$api_apssword ' . $api_apssword );
+				$this->log->add( 'monei', '$monei_order_number ' . $monei_order_number );
+				$this->log->add( 'monei', '$amount: ' . $amount );
+			}
+			
+			$monei   = new Monei\MoneiClient( $api_apssword );
+			$message = $monei->payments->refund(
+			  $monei_order_number,
+			  ['amount' => (int)$amount,
+			  'refundReason' => 'requested_by_customer']
+			);
+			$json   = json_decode( $message, true );
+			$status = $json['status'];
+			
+			//$sign = hash_hmac('sha256', $message, $password );
 			
 			if ( 'yes' === $this->debug ) {
 				$this->log->add( 'monei', ' ' );
 				$this->log->add( 'monei', '$message ' . $message );
-				$this->log->add( 'monei', '$password ' . $password );
-				$this->log->add( 'monei', '$sign: ' . $sign );
-				$this->log->add( 'monei', __( 'Order Number MONEI : ', 'monei' ) . $monei_order_number );
-			}
-			
-			if ( 'yes' === $this->debug ) {
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', '/**************************/' );
-				$this->log->add( 'monei', __( 'Starting asking for Refund', 'monei' ) );
-				$this->log->add( 'monei', '/**************************/' );
-				$this->log->add( 'monei', ' ' );
-			}
-	
-			if ( 'yes' === $this->debug ) {
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', __( 'All data from meta', 'monei' ) );
-				$this->log->add( 'monei', '**********************' );
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', __( 'If something is empty, the data was not saved', 'monei' ) );
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', __( 'All data from meta', 'monei' ) );
+				$this->log->add( 'monei', '$status ' . $status );
 				$this->log->add( 'monei', __( 'Order Number MONEI : ', 'monei' ) . $monei_order_number );
 			}
 
-			if ( 'yes' === $this->debug ) {
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', __( 'Data sent to MONEI for refund', 'monei' ) );
-				$this->log->add( 'monei', '*********************************' );
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', __( 'URL to MONEI : ', 'monei' ) . $monei_adr );
-				$this->log->add( 'monei', __( 'account_id : ', 'monei' ) . $account_id );
-				$this->log->add( 'monei', __( 'amount : ', 'monei' ) . $amount );
-				$this->log->add( 'monei', __( 'currency : ', 'monei' ) . $currency_codes );
-				$this->log->add( 'monei', __( 'order_id : ', 'monei' ) . $order2 );
-				$this->log->add( 'monei', __( 'monei_order_id : ', 'monei' ) . $monei_order_number );
-				$this->log->add( 'monei', __( 'signature : ', 'monei' ) . $sign );
-				$this->log->add( 'monei', __( 'test : ', 'monei' ) . $test );
-				$this->log->add( 'monei', __( 'transaction_type : refund', 'monei' ) );
-				$this->log->add( 'monei', __( 'ask_for_refund Asking for order #: ', 'monei' ) . $order_id );
-				$this->log->add( 'monei', ' ' );
-			}
-			
-			$body = array(
-				'account_id'       => $account_id,
-				'amount'           => $amount,
-				'currency'         => $currency_codes,
-				'monei_order_id'   => $monei_order_number,
-				'order_id'         => $order2,
-				'shop_name'        => $shop_name,
-				'signature'        => $sign,
-				'test'             => $test,
-				'transaction_type' => 'refund',
-			);
-				
-			$data_string = json_encode( $body );
- 
-			$options = array(
-				'headers' => array(
-					'Content-Type' => 'application/json',
-					),
-				'body' => $data_string,
-				);
-			
-			$response      = wp_remote_post( $monei_adr, $options );
-			$response_code = wp_remote_retrieve_response_code( $response );
-			$response_body = wp_remote_retrieve_body( $response );
-
-			if ( is_wp_error( $response ) ) {
-				$error_string = $response->get_error_message();
-				if ( 'yes' === $this->debug ) {
-					$this->log->add( 'monei', ' ' );
-					$this->log->add( 'monei', __( 'There is an error', 'monei' ) );
-					$this->log->add( 'monei', '*********************************' );
-					$this->log->add( 'monei', ' ' );
-					$this->log->add( 'monei', __( 'The error is : ', 'monei' ) . $error_string );
-				}
-				return $error_string;
-			}
-			
-			$result = json_decode( $response_body );
-			$end    = $result->result;
-
-			if ( 'yes' === $this->debug ) {
-				$this->log->add( 'monei', ' ' );
-				$this->log->add( 'monei', '$result: ' . $end );
-				$this->log->add( 'monei', ' ' );
-			}
-			
-			if ( 'completed' === $end ) {
+			if ( 'REFUNDED' === $status ||  'PARTIALLY_REFUNDED' === $status ) {
 				return true;
 			} else {
-				return $end;
+				return $status;
 			}
 		}
 		
