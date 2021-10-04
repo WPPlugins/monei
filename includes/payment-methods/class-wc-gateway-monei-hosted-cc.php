@@ -74,7 +74,7 @@ class WC_Gateway_Monei_Hosted_CC extends WC_Monei_Payment_Gateway_Hosted {
 	 * @return void
 	 */
 	public function init_form_fields() {
-		parent::init_form_fields( 'monei-settings.php' );
+        $this->form_fields = require WC_Monei()->plugin_path() . '/includes/admin/monei-settings.php';
 	}
 
 	/**
@@ -82,9 +82,10 @@ class WC_Gateway_Monei_Hosted_CC extends WC_Monei_Payment_Gateway_Hosted {
 	 *
 	 * @access public
 	 * @param int $order_id
+     * @param null|string $allowed_payment_method
 	 * @return array
 	 */
-	public function process_payment( $order_id ) {
+    public function process_payment( $order_id, $allowed_payment_method = null ) {
 		return parent::process_payment( $order_id, self::PAYMENT_METHOD );
 	}
 
@@ -138,7 +139,7 @@ class WC_Gateway_Monei_Hosted_CC extends WC_Monei_Payment_Gateway_Hosted {
 			'orderId'     => $current_user_id . 'generatetoken' . rand( 0, 1000000 ),
 			'description' => "User $current_user_id creating empty transaction to generate token",
 			'callbackUrl' => wp_sanitize_redirect( esc_url_raw( $this->notify_url ) ),
-			'completeUrl' => wc_get_endpoint_url( 'payment-methods' ),
+			'completeUrl' => wc_get_endpoint_url( 'payment-methods' ) . '&pmt=' . $this->id,
 			'cancelUrl'   => wc_get_endpoint_url( 'payment-methods' ),
 			'failUrl'     => wc_get_endpoint_url( 'payment-methods' ),
 			'transactionType' => self::SALE_TRANSACTION_TYPE,
