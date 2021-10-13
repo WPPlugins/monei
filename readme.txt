@@ -3,7 +3,7 @@ Tags: woocommerce, credit card, payment gateway, payments, ecommerce
 Contributors: monei, furi3r
 Requires at least: 5.0
 Tested up to: 5.7
-Stable tag: 5.3.1
+Stable tag: 5.4.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 3.0
@@ -103,6 +103,12 @@ Please contact support@monei.com with your MONEI ID. Describe your problem in de
 2. Google Pay, Bizum, PayPal, credit Card
 
 == Changelog ==
+
+== 5.4 ==
+
+* Adding Cofidis Support.
+* Adding Pre-Auth to Paypal.
+* Bug Fixing.
 
 == 5.2 ==
 
