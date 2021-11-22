@@ -5,7 +5,7 @@
  * @author   Manuel Rodriguez
  * @category Core
  * @package  Woocommerce_Gateway_Monei
- * @version  5.1
+ * @version  5.5.0
  */
 if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 
@@ -16,7 +16,7 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		 *
 		 * @var string
 		 */
-		public $version = '5.4';
+		public $version = '5.5.0';
 
 		/**
 		 * The single instance of the class.
@@ -104,6 +104,8 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 			include_once 'includes/class-wc-monei-ipn.php';
 			include_once 'includes/class-wc-monei-api.php';
 			include_once 'includes/class-wc-monei-logger.php';
+			include_once 'includes/addons/trait-wc-monei-addons-helper.php';
+			include_once 'includes/addons/trait-wc-monei-subscriptions.php';
 
 			if ( $this->is_request( 'admin' ) ) {
 				include_once 'includes/class-wc-monei-pre-auth.php';
@@ -111,6 +113,7 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 
 			if ( $this->is_request( 'frontend' ) ) {
 				include_once 'includes/class-wc-monei-redirect-hooks.php';
+				include_once 'includes/addons/class-wc-monei-addons-redirect-hooks.php';
 			}
 		}
 
