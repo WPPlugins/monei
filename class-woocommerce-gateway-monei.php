@@ -5,7 +5,7 @@
  * @author   Manuel Rodriguez
  * @category Core
  * @package  Woocommerce_Gateway_Monei
- * @version  5.6.0
+ * @version  5.6.1
  */
 if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 
@@ -16,7 +16,7 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		 *
 		 * @var string
 		 */
-		public $version = '5.6.0';
+		public $version = '5.6.1';
 
 		/**
 		 * The single instance of the class.
@@ -213,7 +213,7 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 
 
 		/**
-		 * We have more than a Monei payment provider, we will use by default the main money set up in case they don't set them up.
+		 * We have more than a Monei payment provider, we will use by default the main monei set up in case they don't set them up.
 		 *
 		 * @param $default_params
 		 *
