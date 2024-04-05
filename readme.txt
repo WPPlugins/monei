@@ -1,15 +1,15 @@
-=== MONEI WooCommerce ===
+=== MONEI Payments Gateway for WooCommerce ===
 Tags: woocommerce, credit card, payment gateway, payments, ecommerce
 Contributors: monei, furi3r
 Requires at least: 5.0
 Tested up to: 6.4.3
-Stable tag: 5.7.2
+Stable tag: 5.8.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 3.0
 WC tested up to: 7.2.3
 
-Accept payments in your WooCommerce store using MONEI payment gateway
+Accept Card, Apple Pay, Google Pay, Bizum, PayPal and many more payment methods in your WooCommerce store using MONEI payment gateway.
 
 == Description ==
 
@@ -89,22 +89,31 @@ Please contact support@monei.com with your MONEI ID. Describe your problem in de
 * Go to [MONEI Dashboard > Settings > API Access](https://dashboard.monei.com/settings/api)
 * Click on "Create API Key"
 
+= Use of 3rd Party Services =
+This plugin is using [MONEI API](https://docs.monei.com/api/) to process payments as well as
+[MONEI UI Components](https://docs.monei.com/docs/monei-js/overview/) to securely collect sensitive payment information during checkout.
+
+By using this plugin you agree with MONEI [Terms of Service](https://monei.com/legal-notice/) and [Privacy Policy](https://monei.com/privacy-policy/)
+
 == Screenshots ==
 
 1. Apple Pay, Bizum, PayPal, credit Card
 2. Google Pay, Bizum, PayPal, credit Card
 
 == Changelog ==
-= 5.7.2 =
+= 5.7.0 =
+* Update dependencies
+
+= 5.6.6 =
 * Monei PHP SDK upgrade. Guzzle 7.x
 
-= 5.7.2 =
-* Hide/Show Payment request button on tokenised card selection
+= 5.6.4 =
+* Hide/Show Payment request button on tokenized card selection
 
-= 5.7.2 =
+= 5.6.3 =
 * Pass billing and shipping information when transaction is created
 
-= 5.7.2 =
+= 5.6.1 =
 * Readme Update.
 
 = 5.6 =

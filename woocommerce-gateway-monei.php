@@ -1,16 +1,16 @@
 <?php
 /**
- * WooCommerce MONEI Gateway
+ * MONEI Payments Gateway
  *
- * @package WooCommerce MONEI Gateway
- * @author Manuel Rodriguez
+ * @package MONEI Payments
+ * @author MONEI
  * @copyright 2020-2020 MONEI
- * @license GPL-3.0+
+ * @license GPL-2.0+
  *
- * Plugin Name: WooCommerce MONEI Gateway
+ * Plugin Name: MONEI Payments Gateway
  * Plugin URI: https://wordpress.org/plugins/monei/
- * Description: Accept Credit Card / PayPal / Bizum / Cofidis payments through MONEI.
- * Version: 5.7.2
+ * Description: Accept Card, Apple Pay, Google Pay, Bizum, PayPal and many more payment methods in your store.
+ * Version: 5.8.1
  * Author: MONEI
  * Author URI: https://www.monei.com/
  * Tested up to: 6.1.1
@@ -20,8 +20,8 @@
  * Text Domain: monei
  * Domain Path: /languages/
  * Copyright: (C) 2021 MONEI.
- * License: GNU General Public License v3.0
- * License URI: http://www.gnu.org/licenses/gpl-3.0.html
+ * License: GPLv2 or later
+ * License URI: http://www.gnu.org/licenses/gpl-2.0.html
  */
 
 // If this file is called directly, abort.
