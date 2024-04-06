@@ -15,29 +15,32 @@ dae3e00ca24c: Pulling fs layer
 1609ff101548: Pulling fs layer
 91cbcc61e4f3: Pulling fs layer
 d28ea7735d26: Pulling fs layer
-5198412c4ca7: Pulling fs layer
+1609ff101548: Waiting
 da1b90e62964: Waiting
 dae3e00ca24c: Waiting
-d28ea7735d26: Waiting
 91cbcc61e4f3: Waiting
-9294d9185d89: Verifying Checksum
-4b99432ace8a: Verifying Checksum
-4b99432ace8a: Download complete
+d28ea7735d26: Waiting
+5198412c4ca7: Pulling fs layer
+5198412c4ca7: Waiting
 d3a73aae1c86: Verifying Checksum
 d3a73aae1c86: Download complete
-dae3e00ca24c: Verifying Checksum
-dae3e00ca24c: Download complete
+9294d9185d89: Verifying Checksum
+9294d9185d89: Download complete
+4b99432ace8a: Verifying Checksum
+4b99432ace8a: Download complete
 4b99432ace8a: Pull complete
 d3a73aae1c86: Pull complete
 9294d9185d89: Pull complete
+dae3e00ca24c: Verifying Checksum
+dae3e00ca24c: Download complete
 da1b90e62964: Verifying Checksum
 da1b90e62964: Download complete
-91cbcc61e4f3: Verifying Checksum
-91cbcc61e4f3: Download complete
-1609ff101548: Verifying Checksum
 da1b90e62964: Pull complete
 dae3e00ca24c: Pull complete
-d28ea7735d26: Verifying Checksum
+1609ff101548: Verifying Checksum
+1609ff101548: Download complete
+91cbcc61e4f3: Verifying Checksum
+91cbcc61e4f3: Download complete
 d28ea7735d26: Download complete
 5198412c4ca7: Verifying Checksum
 5198412c4ca7: Download complete
