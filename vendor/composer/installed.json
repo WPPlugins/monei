@@ -336,17 +336,17 @@
         },
         {
             "name": "monei/monei-php-sdk",
-            "version": "2.3.2",
-            "version_normalized": "2.3.2.0",
+            "version": "2.4.0",
+            "version_normalized": "2.4.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/MONEI/monei-php-sdk.git",
-                "reference": "2fba652882fc20fe18ef531a1ea1dff36e81c7ac"
+                "reference": "89eaf2006a1ac7e0c303c7ff3e091123a49579ba"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/MONEI/monei-php-sdk/zipball/2fba652882fc20fe18ef531a1ea1dff36e81c7ac",
-                "reference": "2fba652882fc20fe18ef531a1ea1dff36e81c7ac",
+                "url": "https://api.github.com/repos/MONEI/monei-php-sdk/zipball/89eaf2006a1ac7e0c303c7ff3e091123a49579ba",
+                "reference": "89eaf2006a1ac7e0c303c7ff3e091123a49579ba",
                 "shasum": ""
             },
             "require": {
@@ -354,14 +354,14 @@
                 "ext-json": "*",
                 "ext-mbstring": "*",
                 "guzzlehttp/guzzle": "^7.8.0",
-                "php": ">=7.2"
+                "php": ">=7.4"
             },
             "require-dev": {
                 "friendsofphp/php-cs-fixer": "~2.12",
                 "phpunit/phpunit": "^9.6.13",
                 "squizlabs/php_codesniffer": "~2.6"
             },
-            "time": "2024-03-27T10:59:29+00:00",
+            "time": "2024-05-03T15:50:59+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -395,7 +395,7 @@
             ],
             "support": {
                 "issues": "https://github.com/MONEI/monei-php-sdk/issues",
-                "source": "https://github.com/MONEI/monei-php-sdk/tree/2.3.2"
+                "source": "https://github.com/MONEI/monei-php-sdk/tree/2.4.0"
             },
             "install-path": "../monei/monei-php-sdk"
         },
@@ -617,27 +617,27 @@
         },
         {
             "name": "symfony/deprecation-contracts",
-            "version": "v3.4.0",
-            "version_normalized": "3.4.0.0",
+            "version": "v2.5.3",
+            "version_normalized": "2.5.3.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/deprecation-contracts.git",
-                "reference": "7c3aff79d10325257a001fcf92d991f24fc967cf"
+                "reference": "80d075412b557d41002320b96a096ca65aa2c98d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/deprecation-contracts/zipball/7c3aff79d10325257a001fcf92d991f24fc967cf",
-                "reference": "7c3aff79d10325257a001fcf92d991f24fc967cf",
+                "url": "https://api.github.com/repos/symfony/deprecation-contracts/zipball/80d075412b557d41002320b96a096ca65aa2c98d",
+                "reference": "80d075412b557d41002320b96a096ca65aa2c98d",
                 "shasum": ""
             },
             "require": {
-                "php": ">=8.1"
+                "php": ">=7.1"
             },
-            "time": "2023-05-23T14:45:45+00:00",
+            "time": "2023-01-24T14:02:46+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "3.4-dev"
+                    "dev-main": "2.5-dev"
                 },
                 "thanks": {
                     "name": "symfony/contracts",
@@ -667,7 +667,7 @@
             "description": "A generic function and convention to trigger deprecation notices",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/deprecation-contracts/tree/v3.4.0"
+                "source": "https://github.com/symfony/deprecation-contracts/tree/v2.5.3"
             },
             "funding": [
                 {
