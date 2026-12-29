@@ -10,13 +10,12 @@
  * Plugin Name: MONEI Payments for WooCommerce
  * Plugin URI: https://wordpress.org/plugins/monei/
  * Description: Accept Card, Apple Pay, Google Pay, Bizum, PayPal and many more payment methods in your store.
- * Version: 5.9.1
+ * Version: 7.8.0
  * Author: MONEI
  * Author URI: https://www.monei.com/
- * Tested up to: 6.7
  * WC requires at least: 3.0
- * WC tested up to: 9.4
- * Requires PHP: 7.2
+ * WC tested up to: 11.3
+ * Requires PHP: 8.0
  * Text Domain: monei
  * Domain Path: /languages/
  * Copyright: (C) 2021 MONEI.
@@ -32,7 +31,7 @@ if ( !defined( 'ABSPATH' ) ) {
 
 define( 'MONEI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'MONEI_PLUGIN_FILE', __FILE__ );
-
+require_once __DIR__ . '/vendor/autoload.php';
 /**
  * Add compatibility with WooCommerce HPOS and cart checkout blocks
  */
@@ -42,6 +41,42 @@ add_action( 'before_woocommerce_init', function () {
         \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', __FILE__, true );
     }
 } );
+/**
+ * Remove the cached payment methods on activation
+ *
+ * @return void
+ */
+function delete_payment_methods_cache() {
+    delete_option( 'monei_payment_methods_cache' );
+    delete_option( 'monei_payment_methods_backoff' );
+}
+
+/**
+ * Remove the cached payment methods on update of the plugin
+ *
+ * @param $upgrader_object
+ * @param $options
+ * @return void
+ */
+function delete_payment_methods_cache_on_update($upgrader_object, $options) {
+    if ($options['action'] == 'update' && $options['type'] == 'plugin') {
+        if (isset($options['plugins'])) {
+            foreach ($options['plugins'] as $plugin) {
+                if ($plugin == plugin_basename(__FILE__)) {
+                    delete_payment_methods_cache();
+                    break;
+                }
+            }
+        }
+    }
+}
+
+register_activation_hook(__FILE__, 'delete_payment_methods_cache');
+
+add_action('upgrader_process_complete', 'delete_payment_methods_cache_on_update', 10, 2);
+
+// Define main plugin file constant for plugin_action_links filter
+define( 'MONEI_MAIN_FILE', __FILE__ );
 
 require_once 'class-woocommerce-gateway-monei.php';
 function WC_Monei() {

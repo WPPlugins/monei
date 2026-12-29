@@ -5,8 +5,31 @@
  * @author   MONEI
  * @category Core
  * @package  Woocommerce_Gateway_Monei
- * @version  5.9.1
+ * @version  7.8.0
  */
+
+use Monei\Core\ContainerProvider;
+use Monei\Repositories\PaymentMethodsRepository;
+use Monei\Services\agent\AgentRoutes;
+use Monei\Services\ApiKeyService;
+use Monei\Services\BlockSupportService;
+use Monei\Services\CustomerService;
+use Monei\Services\express\ExpressCheckoutAjaxHandler;
+use Monei\Services\express\ExpressCheckoutAssets;
+use Monei\Services\webmcp\WebMcpAssets;
+use Monei\Services\MoneiApplePayVerificationService;
+use Monei\Services\payment\MoneiPaymentServices;
+use Monei\Services\payment\TokenSessionId;
+use Monei\Services\sdk\MoneiSdkClientFactory;
+use Monei\Settings\ConnectHandler;
+use Monei\Settings\MoneiSettings;
+use Monei\Settings\PaymentMethodNotices;
+use Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 
 	final class Woocommerce_Gateway_Monei {
@@ -16,12 +39,12 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		 *
 		 * @var string
 		 */
-		public $version = '5.9.1';
+		public $version = '7.8.0';
 
 		/**
 		 * The single instance of the class.
 		 *
-		 * @var Woocommerce_Gateway_Monei
+		 * @var Woocommerce_Gateway_Monei|null
 		 * @since 1.0.0
 		 */
 		protected static $_instance = null;
@@ -58,7 +81,7 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 			}
 
 			self::$_initialized = true;
-			
+
 			// Declare block compatibility
 			$this->block_compatiblity();
 
@@ -66,26 +89,28 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		}
 
 		public function block_compatiblity() {
-
 			// Load checkout block class
-			add_action( 'woocommerce_blocks_loaded', function() {
-
-				if ( ! class_exists( 'Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType' ) ) {
-					return;
+			add_action(
+				'woocommerce_blocks_loaded',
+				function () {
+					if ( ! class_exists( 'Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType' ) ) {
+						return;
+					}
+					$container           = ContainerProvider::getContainer();
+					$blockSupportService = $container->get( BlockSupportService::class );
+					$blockSupportClasses = $blockSupportService->getBlockSupportClasses();
+					add_action(
+						'woocommerce_blocks_payment_method_type_registration',
+						function ( PaymentMethodRegistry $payment_method_registry ) use ( $blockSupportClasses, $container ) {
+							foreach ( $blockSupportClasses as $className ) {
+								if ( $container->has( $className ) ) {
+									$payment_method_registry->register( $container->get( $className ) );
+								}
+							}
+						}
+					);
 				}
-
-				require_once 'includes/class-monei-cc-blocks.php';
-                require_once 'includes/MoneiBizumBlocksSupport.php';
-                require_once 'includes/AppleGoogleBlocksSupport.php';
-
-				add_action(	'woocommerce_blocks_payment_method_type_registration',
-					function( Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry $payment_method_registry ) {
-						$payment_method_registry->register( new WC_Gateway_Monei_CC_Blocks );
-                        $payment_method_registry->register( new MoneiBizumBlocksSupport );
-                        $payment_method_registry->register( new AppleGoogleBlocksSupport );
-				} );
-
-			} );
+			);
 		}
 
 		/**
@@ -100,6 +125,9 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 			if ( ! $this->get_installed_version() ) {
 				add_action( 'admin_notices', array( $this, 'admin_new_install_notice' ) );
 			}
+
+			add_action( 'admin_notices', array( $this, 'api_key_rejected_notice' ) );
+			add_action( 'admin_notices', array( $this, 'connect_notice' ) );
 
 			$this->define_constants();
 			$this->includes();
@@ -118,30 +146,42 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 			$this->define( 'MONEI_WEB', 'https://monei.com/' );
 			$this->define( 'MONEI_REVIEW', 'https://wordpress.org/support/plugin/monei/reviews/?rate=5#new-post' );
 			$this->define( 'MONEI_SUPPORT', 'https://support.monei.com/' );
-			$this->define( 'MONEI_MAIN_FILE', __FILE__ );
+			// MONEI_MAIN_FILE now defined in woocommerce-gateway-monei.php bootstrap file
 		}
 
 		/**
 		 * Include required core files used in admin and on the frontend.
 		 */
 		private function includes() {
-
-			include_once 'includes/woocommerce-gateway-monei-template-functions.php';
+			$container = ContainerProvider::getContainer();
 			include_once 'includes/woocommerce-gateway-monei-core-functions.php';
 			include_once 'includes/class-wc-monei-ipn.php';
-			include_once 'includes/class-wc-monei-api.php';
 			include_once 'includes/class-wc-monei-logger.php';
-			include_once 'includes/addons/trait-wc-monei-addons-helper.php';
-			include_once 'includes/addons/trait-wc-monei-subscriptions.php';
-			include_once 'includes/addons/class-wc-monei-apple-pay-verification.php';
+			include_once 'includes/class-wc-monei-payment-method-display.php';
+
+			// Capture listens on order status transitions, which are not an admin
+			// event. A shipping plugin, an ERP sync, WP-CLI, cron or the REST API
+			// moves an order to Processing exactly like a human does, and while
+			// this only loaded for `is_admin()` every one of those took the
+			// authorization no further — the money stayed held until it expired,
+			// with the order reading as paid and no note saying otherwise.
+			include_once 'includes/class-wc-monei-pre-auth.php';
 
 			if ( $this->is_request( 'admin' ) ) {
-				include_once 'includes/class-wc-monei-pre-auth.php';
-                add_filter('woocommerce_get_settings_pages', function ($settings) {
-                    include_once 'src/Settings/MoneiSettings.php';
-                    $settings[] = new MoneiSettings();
-                    return $settings;
-                });
+				// Here and not in MoneiSettings: an admin-post.php request never builds the settings pages.
+				// No admin_post_nopriv_ hook: a request without a session is refused before these run.
+				$connect_handler = new ConnectHandler();
+				add_action( 'admin_post_monei_connect_start', array( $connect_handler, 'start' ) );
+				add_action( 'admin_post_monei_connect', array( $connect_handler, 'callback' ) );
+				add_action( 'admin_post_monei_disconnect', array( $connect_handler, 'disconnect' ) );
+
+				add_filter(
+					'woocommerce_get_settings_pages',
+					function ( $settings ) use ( $container ) {
+						$settings[] = new MoneiSettings( $container );
+						return $settings;
+					}
+				);
 			}
 
 			if ( $this->is_request( 'frontend' ) ) {
@@ -165,17 +205,86 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		 * @return void
 		 */
 		function admin_new_install_notice() {
+			// The notice concerns the plugin itself, so it is neither shown to nor
+			// dismissable by users who cannot administer WooCommerce. Without this the
+			// option is a site-wide setting any logged-in user could write.
+			if ( ! current_user_can( 'manage_woocommerce' ) ) {
+				return;
+			}
 			/**
 			 * If Dismissed, we save the versions installed.
 			 */
-			
-			if ( isset( $_GET['monei-hide-new-version'] ) && 'hide-new-version-monei' === sanitize_text_field( $_GET['monei-hide-new-version'] ) ) {
-				if ( wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_monei_hide_new_version_nonce'] ) ), 'monei_hide_new_version_nonce' ) ) {
+			if ( isset( $_GET['monei-hide-new-version'] ) && 'hide-new-version-monei' === sanitize_text_field( wp_unslash( $_GET['monei-hide-new-version'] ) ) ) {
+				$nonce = isset( $_GET['_monei_hide_new_version_nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_monei_hide_new_version_nonce'] ) ) : '';
+				if ( wp_verify_nonce( $nonce, 'monei_hide_new_version_nonce' ) ) {
 					update_option( 'hide-new-version-monei-notice', MONEI_VERSION );
 				}
 				return;
 			}
-			woocommerce_gateway_monei_get_template( 'notice-admin-new-install.php' );
+			$container       = ContainerProvider::getContainer();
+			$templateManager = $container->get( 'Monei\Templates\TemplateManager' );
+			$template        = $templateManager->getTemplate( 'notice-admin-new-install' );
+			if ( $template ) {
+				$template->render( array() );
+			}
+		}
+
+		/**
+		 * Prints a notice while the last stored answer of MONEI is a rejected API key.
+		 *
+		 * Not on a page that asks MONEI itself: this notice prints first, and the new answer can say the opposite.
+		 *
+		 * @return void
+		 */
+		public function api_key_rejected_notice() {
+			if ( ! current_user_can( 'manage_woocommerce' ) ) {
+				return;
+			}
+			$container = ContainerProvider::getContainer();
+			$notices   = $container->get( PaymentMethodNotices::class );
+			if ( $notices->isMethodPageWithAnswer() || $notices->isRefreshRequested() ) {
+				return;
+			}
+			if ( ! $container->get( PaymentMethodsRepository::class )->isKeyRejected() ) {
+				return;
+			}
+			$templateManager = $container->get( 'Monei\Templates\TemplateManager' );
+			$template        = $templateManager->getTemplate( 'notice-admin-api-key-rejected' );
+			if ( $template ) {
+				$template->render( array() );
+			}
+		}
+
+		/**
+		 * Invites a shop that stores a pk_ key to connect. Each admin can dismiss it.
+		 *
+		 * @return void
+		 */
+		public function connect_notice() {
+			if ( ! current_user_can( 'manage_woocommerce' ) ) {
+				return;
+			}
+			if ( isset( $_GET['monei-hide-connect-notice'] ) ) {
+				$nonce = isset( $_GET['_monei_hide_connect_notice_nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_monei_hide_connect_notice_nonce'] ) ) : '';
+				if ( wp_verify_nonce( $nonce, 'monei_hide_connect_notice' ) ) {
+					update_user_meta( get_current_user_id(), 'monei_hide_connect_notice', 1 );
+				}
+				return;
+			}
+			if ( get_user_meta( get_current_user_id(), 'monei_hide_connect_notice', true ) ) {
+				return;
+			}
+			$has_publishable_key = false;
+			foreach ( array( 'monei_test_apikey', 'monei_live_apikey' ) as $option ) {
+				$has_publishable_key = $has_publishable_key || 0 === strpos( (string) get_option( $option, '' ), 'pk_' );
+			}
+			if ( ! $has_publishable_key || null === ConnectHandler::redirect_uri() ) {
+				return;
+			}
+			$template = ContainerProvider::getContainer()->get( 'Monei\Templates\TemplateManager' )->getTemplate( 'notice-admin-connect' );
+			if ( $template ) {
+				$template->render( array() );
+			}
 		}
 
 		/**
@@ -184,7 +293,12 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		 * @return void
 		 */
 		public function dependency_notice() {
-			woocommerce_gateway_monei_get_template( 'notice-admin-dependency.php' );
+			$container       = ContainerProvider::getContainer();
+			$templateManager = $container->get( 'Monei\Templates\TemplateManager' );
+			$template        = $templateManager->getTemplate( 'notice-admin-dependency' );
+			if ( $template ) {
+				$template->render( array() );
+			}
 		}
 
 		/**
@@ -225,6 +339,7 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 				case 'frontend':
 					return ( ! is_admin() || defined( 'DOING_AJAX' ) ) && ! defined( 'DOING_CRON' );
 			}
+			return false;
 		}
 
 		/**
@@ -233,53 +348,43 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		public function init() {
 			// Before init
 			do_action( 'before_woocommerce_gateway_monei_init' );
+			//TODO use the container
+			$apiKeyService        = new ApiKeyService();
+			$sdkClient            = new MoneiSdkClientFactory( $apiKeyService );
+			$moneiPaymentServices = new MoneiPaymentServices( $sdkClient );
+			new MoneiApplePayVerificationService( $moneiPaymentServices );
 
-			// todo: not translation yet.
-			//$this->load_plugin_textdomain();
+			ContainerProvider::getContainer()->get( AgentRoutes::class )->init();
 
-			add_filter( 'option_woocommerce_monei_bizum_settings',  array( $this, 'monei_settings_by_default' ), 1 );
+			// The container is lazy: a service nobody resolves never runs its constructor,
+			// so its hooks never bind. Express endpoints must exist on every request, so
+			// resolve the handler here and register them.
+			ContainerProvider::getContainer()->get( ExpressCheckoutAjaxHandler::class )->init();
+			ContainerProvider::getContainer()->get( ExpressCheckoutAssets::class )->init();
+			ContainerProvider::getContainer()->get( WebMcpAssets::class )->init();
+			ContainerProvider::getContainer()->get( PaymentMethodNotices::class )->init();
+			// Runs on every request, so a failure must not take down the site.
+			try {
+				ContainerProvider::getContainer()->get( CustomerService::class )->init();
+			} catch ( Throwable $e ) {
+				WC_Monei_Logger::logError( '[MONEI Customers] Delete hooks are not bound: ' . $e->getMessage() );
+			}
+
+			add_action( 'woocommerce_guest_session_to_user_id', array( TokenSessionId::class, 'remember_guest_session_id' ) );
+
+			$this->load_plugin_textdomain();
+
+			add_filter( 'option_woocommerce_monei_bizum_settings', array( $this, 'monei_settings_by_default' ), 1 );
 			add_filter( 'option_woocommerce_monei_paypal_settings', array( $this, 'monei_settings_by_default' ), 1 );
-            add_filter( 'option_woocommerce_monei_settings', array( $this, 'copyKeysToCentralSettings' ), 1 );
+			add_filter( 'option_woocommerce_monei_multibanco_settings', array( $this, 'monei_settings_by_default' ), 1 );
+			add_filter( 'option_woocommerce_monei_mbway_settings', array( $this, 'monei_settings_by_default' ), 1 );
 
 			// Init action.
 			do_action( 'woocommerce_gateway_monei_init' );
-			wp_register_style( 
-				'monei-icons', 
-				$this->plugin_url() . '/public/css/monei-icons-classic.css',
-				[], 
-				filemtime( $this->plugin_path() . '/public/css/monei-icons-classic.css' ),
-				'screen' 
-			);
-			wp_enqueue_style( 'monei-icons' );
-            wp_register_style(
-                'monei-blocks-checkout-cc',
-                WC_Monei()->plugin_url(). '/public/css/monei-blocks-checkout.css',
-                array(),
-                WC_Monei()->version,
-                'all'
-            );
-            wp_enqueue_style( 'monei-blocks-checkout-cc' );
+			// CSS is now enqueued by:
+			// - Classic checkout: In gateway classes' monei_scripts() methods (monei-classic-checkout.css)
+			// - Blocks checkout: In blocks support classes' get_payment_method_script_handles() methods (monei-blocks-checkout.css)
 		}
-
-        public function copyKeysToCentralSettings($default_params)
-        {
-            $centralApiKey = get_option('monei_apikey');
-            $centralAccountId = get_option('monei_accountid');
-            $ccApiKey = $default_params['apikey'] ?? false;
-            $ccAccountId = $default_params['accountid'] ?? false;
-
-            // Update API key if centralApiKey is empty
-            if ( empty( $centralApiKey ) && !empty( $ccApiKey ) ) {
-                update_option( 'monei_apikey',  $ccApiKey );
-            }
-
-            // Update Account ID if centralAccountId is empty
-            if ( empty( $centralAccountId ) && !empty( $ccAccountId ) ) {
-                update_option( 'monei_accountid',  $ccAccountId );
-            }
-
-            return $default_params;
-        }
 
 
 		/**
@@ -289,57 +394,44 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		 *
 		 * @return array
 		 */
-        public function monei_settings_by_default( $default_params ) {
-            $default_params['testmode'] = $this->get_setting_with_default( 'testmode', $default_params );
-            $default_params['apikey'] = $this->get_setting_with_default( 'apikey', $default_params );
-            $default_params['debug'] = $this->get_setting_with_default( 'debug', $default_params );
-            $default_params['orderdo']  = ( empty( $default_params['orderdo'] ) )  ? monei_get_settings( 'orderdo' )  : $default_params['orderdo'];
+		public function monei_settings_by_default( $default_params ) {
+			$default_params['testmode'] = $this->get_setting_with_default( 'testmode', $default_params );
+			$default_params['apikey']   = $this->get_setting_with_default( 'apikey', $default_params );
+			$default_params['debug']    = $this->get_setting_with_default( 'debug', $default_params );
+			$default_params['orderdo']  = ( empty( $default_params['orderdo'] ) ) ? monei_get_settings( 'orderdo' ) : $default_params['orderdo'];
 
-            return $default_params;
-        }
+			return $default_params;
+		}
 
-        private function get_setting_with_default( $key, $params ) {
-            if ( ! empty( $params[ $key ] ) ) {
-                return $params[ $key ];
-            }
+		private function get_setting_with_default( $key, $params ) {
+			if ( ! empty( $params[ $key ] ) ) {
+				return $params[ $key ];
+			}
 
-            $option_value = get_option( "monei_$key" );
-            if ( ! empty( $option_value ) ) {
-                return $option_value;
-            }
+			$option_value = get_option( "monei_$key" );
+			if ( ! empty( $option_value ) ) {
+				return $option_value;
+			}
 
-            $monei_setting_value = monei_get_settings( $key );
-            if ( ! empty( $monei_setting_value ) ) {
-                return $monei_setting_value;
-            }
+			$monei_setting_value = monei_get_settings( $key );
+			if ( ! empty( $monei_setting_value ) ) {
+				return $monei_setting_value;
+			}
 
-            return '';
-        }
+			return '';
+		}
 
 		/**
 		 * Hooks when plugin_loaded
 		 */
 		public function plugins_loaded() {
-			$this->include_payment_methods();
 			add_filter( 'woocommerce_payment_gateways', array( $this, 'add_gateways' ) );
-			add_action( 'woocommerce_after_checkout_validation', array( $this, 'validate_checkout' ), 2, 10 );
+			add_filter( 'plugin_action_links_' . plugin_basename( MONEI_MAIN_FILE ), array( $this, 'plugin_action_links' ) );
 		}
 
-		/**
-		 * Include Payment Methods.
-		 */
-		private function include_payment_methods() {
-			// Including abstract.
-			include_once 'includes/abstracts/abstract-wc-monei-payment-gateway.php';
-			include_once 'includes/abstracts/abstract-wc-monei-payment-gateway-hosted.php';
-			include_once 'includes/abstracts/abstract-wc-monei-payment-gateway-component.php';
-
-			// Including hosted payments.
-			include_once 'includes/payment-methods/class-wc-gateway-monei-cc.php';
-            include_once 'includes/payment-methods/MoneiAppleGoogleGateway.php';
-            include_once 'includes/payment-methods/class-wc-gateway-monei-hosted-cofidis.php';
-			include_once 'includes/payment-methods/class-wc-gateway-monei-hosted-bizum.php';
-			include_once 'includes/payment-methods/class-wc-gateway-monei-hosted-paypal.php';
+		public function plugin_action_links( $links ) {
+			$links[] = '<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=monei_settings' ) ) . '">' . esc_html__( 'Settings', 'monei' ) . '</a>';
+			return $links;
 		}
 
 		/**
@@ -350,18 +442,46 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		 * @return array
 		 */
 		public function add_gateways( $methods ) {
-			$methods[] = 'WC_Gateway_Monei_CC';
-            if (!is_admin()) {
-                $methods[] = 'MoneiAppleGoogleGateway';
-            }
-			$methods[] = 'WC_Gateway_Monei_Cofidis';
-			$methods[] = 'WC_Gateway_Monei_Bizum';
-			$methods[] = 'WC_Gateway_Monei_Paypal';
+			$container = ContainerProvider::getContainer();
+
+			$methods[] = $container->get( 'Monei\Gateways\PaymentMethods\WCGatewayMoneiCC' );
+			$methods[] = $container->get( 'Monei\Gateways\PaymentMethods\WCGatewayMoneiAppleGoogle' );
+			$methods[] = $container->get( 'Monei\Gateways\PaymentMethods\WCGatewayMoneiBizum' );
+			$methods[] = $container->get( 'Monei\Gateways\PaymentMethods\WCGatewayMoneiPaypal' );
+			$methods[] = $container->get( 'Monei\Gateways\PaymentMethods\WCGatewayMoneiMultibanco' );
+			$methods[] = $container->get( 'Monei\Gateways\PaymentMethods\WCGatewayMoneiMBWay' );
 			return $methods;
 		}
 
-		/**private function load_plugin_textdomain() {
-		}**/
+		/**
+		 * Load plugin text domain for translations.
+		 *
+		 * @since 7.8.0
+		 */
+		private function load_plugin_textdomain() {
+			// Use local translations only if they're newer than WordPress.org translations or if WP.org version doesn't exist
+			add_filter(
+				'load_textdomain_mofile',
+				function ( $mofile, $domain ) {
+					if ( 'monei' === $domain ) {
+						$locale        = determine_locale();
+						$custom_mofile = WP_PLUGIN_DIR . '/' . dirname( plugin_basename( MONEI_MAIN_FILE ) ) . '/languages/monei-' . $locale . '.mo';
+
+						if ( file_exists( $custom_mofile ) ) {
+							// Use local file if WordPress.org version doesn't exist OR if local is newer
+							if ( ! file_exists( $mofile ) || filemtime( $custom_mofile ) > filemtime( $mofile ) ) {
+								return $custom_mofile;
+							}
+						}
+					}
+					return $mofile;
+				},
+				10,
+				2
+			);
+
+			load_plugin_textdomain( 'monei', false, dirname( plugin_basename( MONEI_MAIN_FILE ) ) . '/languages/' );
+		}
 
 		/**
 		 * Get installed version. For retro compat we keep "hide-new-version-monei-notice"
@@ -414,7 +534,7 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		 * @return string
 		 */
 		public function image_url( $image = '' ) {
-			return $this->plugin_url() . '/assets/images/' . $image;
+			return $this->plugin_url() . '/public/images/' . $image;
 		}
 
 		/**
@@ -424,17 +544,6 @@ if ( ! class_exists( 'Woocommerce_Gateway_Monei' ) ) :
 		public function ajax_url() {
 			return admin_url( 'admin-ajax.php', 'relative' );
 		}
-
-		public function validate_checkout( $data, $errors ) {
-			//validate that the name and last name follow a pattern
-			if ( ! preg_match( '/^[A-Za-zÀ-ÖØ-öø-ÿ ]{2,50}$/', $data['billing_first_name'] ) ) {
-				$errors->add( 'validation', __( 'Please enter a valid name. Special characters are not allowed.', 'monei' ) );
-			}
-			if ( ! preg_match( '/^[A-Za-zÀ-ÖØ-öø-ÿ ]{2,50}$/', $data['billing_last_name'] ) ) {
-				$errors->add( 'validation', __( 'Please enter a valid last name. Special characters are not allowed.', 'monei' ) );
-			}
-		}
 	}
 
 endif;
-
